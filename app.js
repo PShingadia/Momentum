@@ -1,0 +1,1141 @@
+/* Momentum Coach — app logic */
+(function(){
+'use strict';
+var $ = function(id){ return document.getElementById(id); };
+var Store = window.MomentumStore, DB = window.MomentumDB, Cfg = window.MomentumConfig;
+
+var MEALS = ['breakfast','lunch','dinner','snack'];
+var MEAL_LABELS = {breakfast:'Breakfast', lunch:'Lunch', dinner:'Dinner', snack:'Snack'};
+var DAY_KEYS = ['mon','tue','wed','thu','fri','sat','sun'];
+var DAY_LABELS = {mon:'Mon', tue:'Tue', wed:'Wed', thu:'Thu', fri:'Fri', sat:'Sat', sun:'Sun'};
+var WEEK_ORDER = ['sat','sun','mon','tue','wed','thu','fri']; // training week runs Saturday to Friday
+var DEFAULT_SESSION_MIN = 90;
+var GOAL_LABELS = {lose:'Lean Cut', maintain:'Maintain', recomp:'Lean Build', gain:'Muscle Build', fitness:'Fitness'};
+
+var state = {
+  db: null, ready: false, goals: null, food: [], exercise: [], plan: null, weighins: {}, foods: {}, meals: {}, skips: {}, away: {},
+  foodDate: todayStr(), editingFoodId: null, editingAuto: null, editingExerciseId: null, editingVirtual: null,
+  pendingDeletes: {}, foodBase: null, mealBuilderRows: [], exSetsRows: [], exWeekStart: null, reportText: '', goalsFormTouched: false
+};
+
+// ---------- helpers ----------
+function pad(n){ return n < 10 ? '0' + n : '' + n; }
+function formatDate(d){ return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
+function todayStr(){ return formatDate(new Date()); }
+function parseDateStr(s){ var p = s.split('-'); return new Date(+p[0], +p[1]-1, +p[2]); }
+function addDays(s, n){ var d = parseDateStr(s); d.setDate(d.getDate() + n); return formatDate(d); }
+function weekdayMon0(s){ return (parseDateStr(s).getDay() + 6) % 7; }
+function weekIdx(s){ return (parseDateStr(s).getDay() + 1) % 7; }
+function startOfWeek(s){ return addDays(s, -weekIdx(s)); }
+function clamp(n, lo, hi){ return Math.max(lo, Math.min(hi, n)); }
+function num(v){ var n = parseFloat(v); return isFinite(n) ? n : 0; }
+function slugify(s){ return String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 80) || 'item'; }
+function escapeHtml(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function distinctDates(arr){ var s = {}; arr.forEach(function(x){ s[x.date] = 1; }); return Object.keys(s).length; }
+function shortDate(s){ return parseDateStr(s).toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'}); }
+function friendlyDate(s){
+  var t = todayStr();
+  if (s === t) return 'Today'; if (s === addDays(t, -1)) return 'Yesterday'; if (s === addDays(t, 1)) return 'Tomorrow';
+  return shortDate(s);
+}
+function defaultMeal(){ var h = new Date().getHours(); return h < 11 ? 'breakfast' : h < 15 ? 'lunch' : h < 17 ? 'snack' : h < 21 ? 'dinner' : 'snack'; }
+
+// weight units: everything is stored in kg, shown in the chosen unit
+function wUnit(){ return state.goals && state.goals.units === 'lb' ? 'lb' : 'kg'; }
+function wDisp(kg){ return wUnit() === 'lb' ? kg * 2.20462 : kg; }
+function wToKg(v){ return wUnit() === 'lb' ? v / 2.20462 : v; }
+function wTxt(kg, d){ return wDisp(kg).toFixed(d == null ? 1 : d) + ' ' + wUnit(); }
+
+// ---------- toast ----------
+var toastTimer = null, toastUndoFn = null;
+function showToast(msg, onUndo){
+  $('toast-msg').textContent = msg;
+  $('toast-undo').style.display = onUndo ? '' : 'none';
+  $('toast').hidden = false; toastUndoFn = onUndo || null;
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ $('toast').hidden = true; toastUndoFn = null; }, 5000);
+}
+$('toast-undo').addEventListener('click', function(){ clearTimeout(toastTimer); $('toast').hidden = true; if (toastUndoFn) toastUndoFn(); toastUndoFn = null; });
+
+// ---------- icons ----------
+var ICONS = {
+  strength: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7v10M19 7v10M2 12h3M19 12h3M8 12h8M5 9.5v5M19 9.5v5"/></svg>',
+  run: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="4.5" r="1.5" fill="currentColor" stroke="none"/><path d="M16 7.5l-3 3-4.5 1.2M16 7.5l2.5 2-1 4.3M8.5 11.7l2.3 4-2 4.8M12.8 15.7l2.4 1-1 3.8"/></svg>',
+  cycle: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17.5" r="3.2"/><circle cx="18.5" cy="17.5" r="3.2"/><path d="M5.5 17.5L10 8h4l4.5 9.5M10 8l2 4h5M12 12l-2.3 5.3"/></svg>',
+  walk: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4a1.8 1.8 0 110 3.6A1.8 1.8 0 0113 4z"/><path d="M12 9l-3 2-1 4M12 9l1 5 3 2M13 14l-2 7M16 16l1 5"/></svg>',
+  activity: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-7 4 14 2-7h6"/></svg>',
+  breakfast: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h12v5a4 4 0 01-4 4H8a4 4 0 01-4-4V8z"/><path d="M16 9h2a2 2 0 010 4h-2M8 2v2M12 2v2"/></svg>',
+  lunch: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18a9 6.5 0 01-9 7 9 6.5 0 01-9-7z"/><path d="M12 11V4"/></svg>',
+  dinner: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v8a2 2 0 002 2 2 2 0 002-2V2M8 12v10M16 2c-1.5 1.5-2 3-2 5s.5 3 2 4v11"/></svg>',
+  snack: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8c-3 0-5 2.6-5 6.2S9.2 21 11.7 21c1 0 1.5-.5 2.3-.5s1.3.5 2.3.5c2.5 0 4.7-4.2 4.7-7.8 0-1.9-1-3.4-2.5-4.1"/><path d="M12 8c0-2 1-3 2.5-3"/></svg>'
+};
+var TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg>';
+function getExerciseIcon(type){
+  var t = (type || '').toLowerCase();
+  if (/run/.test(t)) return ICONS.run;
+  if (/cycl|bike|ride/.test(t)) return ICONS.cycle;
+  if (/walk|hike/.test(t)) return ICONS.walk;
+  if (/back|arm|leg|chest|shoulder|strength|gym|lift/.test(t)) return ICONS.strength;
+  return ICONS.activity;
+}
+function getMealIcon(m){ return ICONS[m] || ICONS.snack; }
+
+// ---------- routine: sessions, auto meals, skips, away ----------
+function isAway(d){ var a = state.away; return Object.keys(a).some(function(k){ return d >= a[k].from && d <= a[k].to; }); }
+function skipId(kind, d, key){ return kind + '|' + d + '|' + key; }
+function isSkipped(kind, d, key){ return !!state.skips[skipId(kind, d, key)]; }
+function addSkip(kind, d, key, extra){ return DB.collection('skips').doc(skipId(kind, d, key)).set(Object.assign({ date: d, kind: kind, key: key }, extra || {})); }
+function removeSkip(kind, d, key){ return DB.collection('skips').doc(skipId(kind, d, key)).delete(); }
+
+function planFor(d){ return state.plan ? (state.plan[DAY_KEYS[weekdayMon0(d)]] || []) : null; }
+function defaultDetails(type){
+  var t = (type || '').toLowerCase();
+  if (/run/.test(t)) return { durationMin: 30, intensity: 'moderate', caloriesBurned: 300 };
+  if (/cycl|bike|ride/.test(t)) return { durationMin: 90, intensity: 'moderate', caloriesBurned: 600 };
+  if (/walk|hike/.test(t)) return { durationMin: 90, intensity: 'light', caloriesBurned: 400 };
+  return { durationMin: DEFAULT_SESSION_MIN, intensity: 'moderate', caloriesBurned: 0 };
+}
+function planDetails(type){ var det = (state.plan && state.plan.details) || {}; return det[type] || defaultDetails(type); }
+function sameType(a, b){ return (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase(); }
+function realSessionsOn(d){ return state.exercise.filter(function(x){ return x.date === d && !state.pendingDeletes[x.id]; }); }
+function sessionsOn(d){
+  var out = realSessionsOn(d).map(function(x){ return Object.assign({}, x, { virtual: false }); });
+  var p = planFor(d), start = state.plan && state.plan.startDate;
+  if (p && p.length && (!start || d >= start) && !isAway(d)) {
+    p.forEach(function(type){
+      var key = slugify(type);
+      if (isSkipped('ex', d, key)) return;
+      if (out.some(function(r){ return sameType(r.type, type); })) return;
+      var det = planDetails(type);
+      out.push({ id: 'v|' + d + '|' + key, key: key, date: d, type: type, durationMin: num(det.durationMin) || DEFAULT_SESSION_MIN,
+        intensity: det.intensity || 'moderate', caloriesBurned: num(det.caloriesBurned), notes: 'From routine', virtual: true });
+    });
+  }
+  return out;
+}
+function sessionsIn(a, b){ var out = []; for (var d = a; d <= b; d = addDays(d, 1)) out = out.concat(sessionsOn(d)); return out; }
+function sessionById(id){
+  if (id.indexOf('v|') === 0) { var d = id.split('|')[1]; return sessionsOn(d).filter(function(s){ return s.id === id; })[0] || null; }
+  var x = state.exercise.filter(function(e){ return e.id === id; })[0]; return x ? Object.assign({}, x, { virtual: false }) : null;
+}
+
+function autoMeals(){ return Object.keys(state.meals).map(function(id){ return Object.assign({ id: id }, state.meals[id]); }).filter(function(m){ return m.auto && m.auto.days && m.auto.days.length; }); }
+function foodOn(d){
+  var real = state.food.filter(function(f){ return f.date === d && !state.pendingDeletes[f.id]; });
+  if (d > todayStr() || isAway(d)) return real;
+  var out = real.slice();
+  autoMeals().forEach(function(m){
+    if (m.auto.start && d < m.auto.start) return;
+    if (m.auto.days.indexOf(DAY_KEYS[weekdayMon0(d)]) < 0) return;
+    if (isSkipped('meal', d, m.id)) return;
+    (m.items || []).forEach(function(it, idx){
+      var meal = it.meal || 'breakfast';
+      if (isSkipped('item', d, m.id + '.' + idx)) return;
+      if (real.some(function(r){ return r.meal === meal && sameType(r.description, it.description); })) return;
+      out.push({ id: 'a|' + d + '|' + m.id + '|' + idx, date: d, meal: meal, description: it.description, calories: num(it.calories),
+        protein: num(it.protein), carbs: num(it.carbs), fat: num(it.fat), auto: true, mealId: m.id, mealName: m.name, idx: idx });
+    });
+  });
+  return out;
+}
+
+// ---------- targets & totals ----------
+function goalTypeNow(){ return state.goals ? (state.goals.goalType || 'maintain') : 'maintain'; }
+function isBuildGoal(t){ return t === 'gain' || t === 'recomp'; }
+function heroTitle(){
+  if (!state.goals) return 'Momentum Coach';
+  var n = (state.goals.name || '').trim(), l = GOAL_LABELS[state.goals.goalType] || 'Coach';
+  return n ? n + ' · ' + l : l;
+}
+function dayTargetsFor(d){
+  var g = state.goals || {}, ss = sessionsOn(d);
+  var rest = !!state.plan && ss.length === 0;
+  var burned = ss.reduce(function(s, x){ return s + num(x.caloriesBurned); }, 0);
+  var extra = Math.round(burned * num(g.eatBack));
+  return { cal: (rest ? Math.max(0, num(g.targetCalories) - 200) : num(g.targetCalories)) + extra, p: num(g.targetProtein),
+    c: (rest ? Math.max(0, num(g.targetCarbs) - 50) : num(g.targetCarbs)) + Math.round(extra / 4), f: num(g.targetFat), rest: rest, burned: burned, extra: extra };
+}
+function dayTotalsFor(d){
+  var items = foodOn(d), meals = {};
+  items.forEach(function(f){ meals[f.meal] = 1; });
+  function sum(k){ return items.reduce(function(s, f){ return s + num(f[k]); }, 0); }
+  return { n: items.length, meals: Object.keys(meals).length, cal: sum('calories'), p: sum('protein'), c: sum('carbs'), f: sum('fat') };
+}
+function weightAvgEnding(end, days){
+  var v = [];
+  for (var i = 0; i < days; i++) { var r = state.weighins[addDays(end, -i)]; if (r && num(r.weightKg) > 0) v.push(num(r.weightKg)); }
+  return { n: v.length, avg: v.length ? v.reduce(function(a, b){ return a + b; }, 0) / v.length : null };
+}
+function currentWeight(){
+  var a = weightAvgEnding(todayStr(), 7); if (a.n) return a.avg;
+  var keys = Object.keys(state.weighins).sort();
+  for (var i = keys.length - 1; i >= 0; i--) if (num(state.weighins[keys[i]].weightKg) > 0) return num(state.weighins[keys[i]].weightKg);
+  return state.goals ? num(state.goals.currentWeight) : 0;
+}
+function weeklyRate(){
+  var t = todayStr(), a = weightAvgEnding(t, 7), b = weightAvgEnding(addDays(t, -21), 7);
+  if (a.n >= 2 && b.n >= 2) return { rate: (a.avg - b.avg) / 3, basis: '4-week trend' };
+  var c = weightAvgEnding(addDays(t, -7), 7);
+  if (a.n >= 2 && c.n >= 2) return { rate: a.avg - c.avg, basis: '2-week trend' };
+  return null;
+}
+function etaFor(targetKg, cur, rr){
+  if (!rr || !rr.rate) return null;
+  var weeks = (targetKg - cur) / rr.rate;
+  if (!isFinite(weeks) || weeks <= 0 || weeks > 104) return null;
+  var d = parseDateStr(todayStr()); d.setDate(d.getDate() + Math.round(weeks * 7));
+  return d.toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'});
+}
+
+// ---------- tabs ----------
+$('tabbar').addEventListener('click', function(e){
+  var btn = e.target.closest('button[data-tab]'); if (!btn) return;
+  goToTab(btn.dataset.tab);
+});
+function goToTab(name){
+  document.querySelectorAll('nav.tabbar button').forEach(function(b){ b.classList.toggle('active', b.dataset.tab === name); });
+  document.querySelectorAll('.view').forEach(function(v){ v.classList.toggle('active', v.id === 'view-' + name); });
+  window.scrollTo(0, 0);
+  if (name === 'food' && !state.editingFoodId) { state.foodDate = todayStr(); $('food-date').value = todayStr(); $('food-meal').value = defaultMeal(); renderFood(); }
+  if (name === 'exercise' && !state.editingExerciseId) $('ex-date').value = todayStr();
+  if (name === 'progress') { $('pw-date').value = todayStr(); renderProgress(); }
+}
+
+// ---------- hero ----------
+function setGreeting(){
+  var h = new Date().getHours(), text = h < 12 ? 'Good morning' : (h < 18 ? 'Good afternoon' : 'Good evening');
+  var nm = state.goals && state.goals.name ? ', ' + state.goals.name : '';
+  $('greeting-h1').textContent = heroTitle();
+  $('greeting-eyebrow').textContent = text + nm + ' · ' + new Date().toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long'});
+}
+function setHeroStats(html){ $('hero-stats').innerHTML = html; }
+function renderHeroGoal(){
+  var el = $('hero-goal'), g = state.goals;
+  if (!g || !num(g.targetWeight)) { el.innerHTML = ''; return; }
+  var target = num(g.targetWeight), start = num(g.startWeight) || num(g.currentWeight), cur = currentWeight();
+  if (!start || !cur) { el.innerHTML = ''; return; }
+  var span = target - start, pct = span ? clamp((cur - start) / span, 0, 1) * 100 : 100, eta = etaFor(target, cur, weeklyRate());
+  el.innerHTML = '<div class="hero-road"><div class="hero-road-row"><span>' + wTxt(start) + '</span><b>' + wTxt(cur) + ' now</b><span>' + wTxt(target) + '</span></div>' +
+    '<div class="hero-bar"><span style="width:' + Math.max(3, pct).toFixed(0) + '%"></span></div>' +
+    (eta ? '<div class="hero-eta">On pace to reach ' + wTxt(target, 0) + ' around ' + eta + '</div>' : '') + '</div>';
+}
+
+// ---------- TODAY ----------
+function quickWeighForm(){
+  return '<form class="qw-form" id="qw-form"><div class="qw-row"><input type="number" id="qw-weight" step="0.1" min="0" placeholder="Weight ' + wUnit() + '" inputmode="decimal" required>' +
+    '<button type="submit" class="btn primary">Save</button></div></form>';
+}
+function sessionActions(s){
+  return '<div class="btn-row" style="margin-top:6px">' +
+    '<button type="button" class="btn small" data-move="' + escapeHtml(s.id) + '">Move</button>' +
+    '<button type="button" class="btn small" data-skip="' + escapeHtml(s.id) + '">' + (!s.virtual ? 'Remove' : s.date < todayStr() ? 'I skipped it' : (s.date === todayStr() ? 'Skip today' : 'Skip')) + '</button></div>';
+}
+function buildChecklistHtml(p){
+  var hour = new Date().getHours(), today = todayStr(), w = p.weighinToday, build = isBuildGoal(p.goalType), items = [];
+  items.push({ label: 'Weigh in', done: !!w, msg: w ? wTxt(num(w.weightKg)) + ' logged.' : 'First thing, after the bathroom, before food.', custom: w ? '' : quickWeighForm() });
+  if (weekIdx(today) === 0) {
+    var waistLogged = p.weekWeighins.some(function(x){ return x.waistCm; });
+    items.push({ label: 'Measure your waist', done: waistLogged,
+      msg: waistLogged ? 'Done. This is your best measure of belly fat.' : 'Saturday check-in: tape at the navel, relaxed, before food.',
+      custom: waistLogged ? '' : '<form class="qw-form" data-quick-field="waistCm"><div class="qw-row"><input type="number" step="0.1" min="0" placeholder="Waist cm" inputmode="decimal"><button type="submit" class="btn primary">Save</button></div></form>' });
+  }
+  var ss = p.sessions;
+  if (!ss.length) {
+    var planned = planFor(today) || [];
+    items.push({ label: 'Rest day', done: true, msg: planned.length ? 'Session skipped or moved. Your calorie target is 200 lower today.' : 'Rest and recover. Your calorie target is 200 lower today.' });
+  } else {
+    ss.forEach(function(s){
+      var msg = s.virtual ? 'Counts as done from your routine.' : 'Logged.';
+      if (build && s.virtual && hour < 17 && !/walk/i.test(s.type)) msg += ' Have some carbs 1–2 hours before, like a banana and 50g oats.';
+      if (/cycl|bike|ride/i.test(s.type)) msg += ' Bike ride today: eat a bit more, such as a bagel and a banana.';
+      if (!s.virtual && s.notes && /^Moved/.test(s.notes)) msg += ' (' + escapeHtml(s.notes) + ')';
+      items.push({ label: escapeHtml(s.type), done: true, msg: msg, custom: sessionActions(s) });
+    });
+  }
+  var eaten = Math.round(p.consumedCal), target = Math.round(p.targetCal), diff = target - eaten;
+  var calDone = build ? (diff <= 100 && diff >= -250) : Math.abs(diff) <= 100;
+  var proteinGap = Math.round(p.targetProtein - p.consumedProtein), calMsg;
+  if (eaten === 0) calMsg = 'Log meals as you eat and I’ll tell you if you’re under or over.';
+  else if (calDone) calMsg = 'On target.' + (proteinGap > 15 ? ' Still ' + proteinGap + 'g protein short: add a scoop of whey.' : '');
+  else if (diff > 0) {
+    var opts = (proteinGap > 15 ? [{n:'a scoop of whey', k:116}] : []).concat(build ?
+      [{n:'80g oats', k:300}, {n:'150g cooked rice', k:195}, {n:'a bagel', k:250}, {n:'a banana', k:105}, {n:'150g grapes', k:100}] :
+      [{n:'150g chicken breast', k:250}, {n:'200g Greek yoghurt', k:130}, {n:'a banana', k:105}]);
+    var picks = [], tot = 0;
+    for (var i = 0; i < opts.length && tot < diff * 0.85 && picks.length < 4; i++) { picks.push(opts[i].n); tot += opts[i].k; }
+    var fix = (picks.length > 1 ? picks.slice(0, -1).join(', ') + ' and ' + picks[picks.length - 1] : picks[0]) + ' (about ' + tot + ' kcal).';
+    calMsg = '<b>' + diff + ' kcal under.</b> ' + (hour >= 21 ? 'Too late to fix tonight. Tomorrow, add: ' + fix : 'Fix: ' + fix) + (proteinGap > 15 ? ' (You’re also ' + proteinGap + 'g short on protein.)' : '');
+  } else calMsg = '<b>' + (-diff) + ' kcal over.</b> ' + (build ? 'A little over is fine for building muscle; just don’t add more today.' : 'Fix: skip your next snack or have a lighter dinner.');
+  items.push({ label: 'Calories: ' + eaten + ' of ' + target, done: calDone && eaten > 0, msg: calMsg, go: calDone ? null : 'food' });
+
+  var doneCount = items.filter(function(x){ return x.done; }).length, pc = doneCount / items.length, r = 18, c = 2 * Math.PI * r;
+  var html = '<div class="card"><h2>' + parseDateStr(today).toLocaleDateString('en-GB', {weekday:'long'}) + '’s plan</h2>' +
+    '<div class="plan-ring"><svg width="46" height="46" viewBox="0 0 46 46"><circle cx="23" cy="23" r="' + r + '" fill="none" stroke="var(--surface-2)" stroke-width="6"/>' +
+    '<circle cx="23" cy="23" r="' + r + '" fill="none" stroke="var(--accent)" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + (pc * c).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 23 23)"/></svg>' +
+    '<div><div class="pct">' + Math.round(pc * 100) + '%</div><div class="sub">' + doneCount + ' of ' + items.length + ' done today</div></div></div><div class="checklist">';
+  items.forEach(function(it){
+    html += '<div class="check-item' + (it.done ? ' done' : '') + '"' + (it.go ? ' data-goto-tab="' + it.go + '"' : '') + '>' +
+      '<div class="check-dot">' + (it.done ? TICK : '') + '</div><div class="check-body"><div class="check-label">' + it.label + '</div>' +
+      (it.msg ? '<div class="check-msg">' + it.msg + '</div>' : '') + (it.go ? '<div class="check-go">Open Food ›</div>' : '') + (it.custom || '') + '</div></div>';
+  });
+  return html + '</div></div>';
+}
+
+function welcomeHtml(){
+  return '<div class="card"><div class="empty"><div class="display">Welcome to Momentum Coach</div>' +
+    'Moving from the old version? Import your backup file and everything comes straight back.' +
+    '<div class="btn-row" style="justify-content:center;margin-top:16px"><button type="button" class="btn primary" data-action="import">Import backup</button>' +
+    '<button type="button" class="btn" data-action="goals">Start fresh</button></div></div></div>';
+}
+
+function renderToday(){
+  var el = $('today-content');
+  if (!state.ready) { el.innerHTML = '<div class="card"><div class="loading-note">Loading your plan…</div></div>'; setHeroStats(''); return; }
+  setGreeting(); renderHeroGoal();
+  if (!state.goals) {
+    el.innerHTML = Store.isEmpty() ? welcomeHtml() : '<div class="card"><div class="empty"><div class="display">Set up your goals</div>Tell Momentum Coach what you’re working toward and it will build your daily targets.<div style="margin-top:16px"><button class="btn primary" data-action="goals">Set goals</button></div></div></div>';
+    setHeroStats('<div class="hero-stat"><div class="num">—</div><div class="label">set your goals</div></div>');
+    return;
+  }
+  var g = state.goals, today = todayStr(), tot = dayTotalsFor(today), tg = dayTargetsFor(today);
+  var remaining = tg.cal - tot.cal, ws = startOfWeek(today);
+  var sessionsDone = distinctDates(sessionsIn(ws, today)), weeklyGoal = num(g.weeklyExerciseGoal);
+  setHeroStats('<div class="hero-stat"><div class="num">' + Math.round(Math.abs(remaining)) + '</div><div class="label">' + (remaining >= 0 ? 'kcal left' : 'kcal over') + '</div></div>' +
+    '<div class="hero-stat"><div class="num">' + sessionsDone + (weeklyGoal ? '/' + weeklyGoal : '') + '</div><div class="label">sessions this week</div></div>');
+  var weekWeighins = [];
+  for (var i = 0; i <= weekIdx(today); i++) { var wd = addDays(ws, i); if (state.weighins[wd]) weekWeighins.push(state.weighins[wd]); }
+  var html = buildBriefingHtml() + buildChecklistHtml({ weighinToday: state.weighins[today], consumedCal: tot.cal, targetCal: tg.cal,
+    consumedProtein: tot.p, targetProtein: tg.p, sessions: sessionsOn(today), goalType: g.goalType, weekWeighins: weekWeighins });
+
+  var pct = tg.cal > 0 ? clamp(tot.cal / tg.cal, 0, 1.3) : 0, good = pct <= 0.9;
+  var ringColor = good ? 'url(#ringGrad)' : (pct <= 1 ? 'var(--warn)' : 'var(--critical)'), R = 50, C = 2 * Math.PI * R;
+  html += '<div class="card"><h2>Calories today</h2>' + (tg.rest ? '<div class="subhead" style="margin:-6px 0 12px">Rest day: target lowered by 200 kcal (carbs).</div>' : '') +
+    '<div class="ring-wrap"><svg class="ring" width="124" height="124" viewBox="0 0 124 124"><defs><linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#C6F432"/><stop offset="100%" stop-color="#DBFF6A"/></linearGradient></defs>' +
+    '<circle cx="62" cy="62" r="' + R + '" fill="none" stroke="var(--surface-2)" stroke-width="11"/>' +
+    '<circle cx="62" cy="62" r="' + R + '" fill="none" stroke="' + ringColor + '" stroke-width="11" stroke-linecap="round" stroke-dasharray="' + (Math.min(pct, 1) * C).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 62 62)"' +
+    (good ? ' style="filter:drop-shadow(0 0 7px rgba(198,244,50,.45))"' : '') + '/></svg>' +
+    '<div class="ring-stat"><div class="num">' + Math.round(Math.abs(remaining)) + '</div><div class="label">' + (remaining >= 0 ? 'calories left' : 'over target') + '</div>' +
+    '<div class="label">' + Math.round(tot.cal) + ' of ' + Math.round(tg.cal) + ' kcal</div></div></div>' +
+    (tg.extra ? '<div class="earned">+' + tg.extra + ' kcal added for today’s training</div>' : '') +
+    macroBar('Protein', tot.p, tg.p, false) + macroBar('Carbs', tot.c, tg.c) + macroBar('Fat', tot.f, tg.f) + '</div>';
+  var keep = $('qw-weight') ? $('qw-weight').value : '';
+  el.innerHTML = html;
+  if (keep && $('qw-weight')) $('qw-weight').value = keep;
+}
+function macroBar(label, consumed, target, warnOnOver){
+  if (warnOnOver == null) warnOnOver = true;
+  var over = consumed - target, isOver = target > 0 && over > 0 && warnOnOver, pct = target > 0 ? clamp(consumed / target, 0, 1) * 100 : 0;
+  return '<div class="macro"><div class="macro-row"><span>' + label + '</span><span><b>' + Math.round(consumed) + 'g</b> / ' + Math.round(target) + 'g' +
+    (isOver ? ' <span class="over-label">+' + Math.round(over) + 'g over</span>' : '') + '</span></div><div class="bar"><span class="' + (isOver ? 'over' : '') + '" style="width:' + pct.toFixed(0) + '%"></span></div></div>';
+}
+
+// ---------- coaching engine ----------
+var CARB_FOODS = [{n:'80g oats at breakfast', c:52}, {n:'a bagel or 2 slices of toast', c:48}, {n:'150g cooked rice at dinner', c:43}, {n:'a banana before training', c:27}, {n:'150g grapes', c:27}];
+var PROTEIN_FOODS = [{n:'150g chicken breast', p:47}, {n:'a scoop of whey', p:24}, {n:'200g Greek yoghurt', p:20}, {n:'3 eggs', p:18}];
+function foodFix(gap, list, key, unit){
+  var picks = [], sum = 0;
+  for (var i = 0; i < list.length && picks.length < 3 && sum < gap * 0.9; i++) { picks.push(list[i]); sum += list[i][key]; }
+  var txt = picks.map(function(p){ return p.n + ' (' + p[key] + unit + ')'; }).join(', ');
+  return sum < gap * 0.8 ? 'Add ' + txt + ' = +' + sum + unit + ' a day. That closes most of the ' + Math.round(gap) + unit + ' gap; build up the rest over two weeks.' : 'Add ' + txt + ' = +' + sum + unit + ' a day.';
+}
+function analyzeWeek(){
+  var t = goalTypeNow(), today = todayStr(), g = state.goals || {}, days = [];
+  for (var i = 1; i <= 7; i++) { var d = addDays(today, -i), tot = dayTotalsFor(d); if (tot.n >= 2 && tot.meals >= 2) days.push({ d: d, tot: tot, tg: dayTargetsFor(d) }); }
+  var n = days.length, flags = [], wins = [], need = n >= 7 ? 4 : Math.max(2, Math.ceil(n * 0.6));
+  function stat(fn){ return days.filter(fn).length; }
+  function avg(fn){ return n ? days.reduce(function(s, x){ return s + fn(x); }, 0) / n : 0; }
+  if (n >= 3) {
+    if (t !== 'lose' && t !== 'maintain') {
+      var cl = stat(function(x){ return x.tot.c < x.tg.c * 0.85; }), ca = avg(function(x){ return x.tot.c; }), ct = avg(function(x){ return x.tg.c; });
+      if (cl >= need) flags.push({ sev: (ct - ca) / ct * cl / n, title: 'Carbs are running low', evidence: 'Short on ' + cl + ' of your last ' + n + ' logged days: average ' + Math.round(ca) + 'g vs ' + Math.round(ct) + 'g target.',
+        fix: foodFix(ct - ca, CARB_FOODS, 'c', 'g carbs'), why: 'Carbs fuel your training and spare protein for building muscle instead of being burned for energy.' });
+      else if (n - cl >= 5) wins.push('Carbs on target ' + (n - cl) + ' of ' + n + ' days.');
+    }
+    if (isBuildGoal(t)) {
+      var kl = stat(function(x){ return x.tot.cal < x.tg.cal * 0.9; }), ka = avg(function(x){ return x.tot.cal; }), kt = avg(function(x){ return x.tg.cal; });
+      if (kl >= need) flags.push({ sev: (kt - ka) / kt * kl / n, title: 'Not eating enough to grow', evidence: 'Under target on ' + kl + ' of ' + n + ' days: average ' + Math.round(ka) + ' vs ' + Math.round(kt) + ' kcal.',
+        fix: 'Add about ' + Math.round(kt - ka) + ' kcal a day, mostly from carbs: ' + CARB_FOODS[0].n + ' and ' + CARB_FOODS[2].n + '.', why: 'Muscle needs a small surplus; below target your body has nothing spare to build with.' });
+    } else if (t === 'lose' || t === 'maintain') {
+      var kh = stat(function(x){ return x.tot.cal > x.tg.cal * 1.05; }), kha = avg(function(x){ return x.tot.cal; }), kht = avg(function(x){ return x.tg.cal; });
+      if (kh >= need) flags.push({ sev: (kha - kht) / kht * kh / n, title: 'Calories running over', evidence: 'Over target on ' + kh + ' of ' + n + ' days: average ' + Math.round(kha) + ' vs ' + Math.round(kht) + ' kcal.',
+        fix: 'Trim about ' + Math.round(kha - kht) + ' kcal a day: start with the highest-calorie snack you log most often.', why: 'Fat loss only happens below your maintenance calories.' });
+    }
+    var pl = stat(function(x){ return x.tot.p < x.tg.p * 0.9; }), pa = avg(function(x){ return x.tot.p; }), pt = avg(function(x){ return x.tg.p; });
+    if (pl >= need) flags.push({ sev: (pt - pa) / pt * pl / n * 1.2, title: 'Protein is short', evidence: 'Under target on ' + pl + ' of ' + n + ' days: average ' + Math.round(pa) + 'g vs ' + Math.round(pt) + 'g.',
+      fix: foodFix(pt - pa, PROTEIN_FOODS, 'p', 'g protein'), why: 'Protein repairs and builds muscle after training.' });
+    else if (n - pl >= 5) wins.push('Protein on target ' + (n - pl) + ' of ' + n + ' days.');
+  }
+  var goalS = num(g.weeklyExerciseGoal), sess = distinctDates(sessionsIn(addDays(today, -6), today));
+  var history = (state.plan && state.plan.startDate && state.plan.startDate <= addDays(today, -7)) || state.exercise.some(function(x){ return x.date <= addDays(today, -7); });
+  if (goalS && sess < goalS && history) flags.push({ sev: (goalS - sess) / goalS * 0.8, title: 'Training sessions are behind', evidence: sess + ' of ' + goalS + ' sessions in the last 7 days.',
+    fix: 'Fit the next planned session in today, or move a skipped one to a free day.', why: 'Consistent training is the signal that tells your body to build muscle.' });
+  else if (goalS && sess >= goalS) wins.push(sess + ' training sessions in the last 7 days.');
+  var sl = [], wc = 0;
+  for (var k = 0; k < 7; k++) { var w = state.weighins[addDays(today, -k)]; if (w) { wc++; if (num(w.sleepHours) > 0) sl.push(num(w.sleepHours)); } }
+  if (sl.length >= 3) { var sa = sl.reduce(function(a, b){ return a + b; }, 0) / sl.length;
+    if (sa < 7) flags.push({ sev: (7 - sa) / 7 * 1.5, title: 'Sleep is short', evidence: 'Averaging ' + sa.toFixed(1) + ' hours over ' + sl.length + ' nights.', fix: 'Lights out 30 minutes earlier this week.', why: 'Muscle repair and appetite control both depend on 7+ hours.' }); }
+  if (wc < 3) flags.push({ sev: 0.12, title: 'Weigh in more often', evidence: wc + ' weigh-in' + (wc === 1 ? '' : 's') + ' in the last 7 days.', fix: 'Weigh in each morning after the bathroom, before food. It takes ten seconds.', why: 'Daily readings make the weekly trend reliable, so target changes are based on fact.' });
+  var a7 = weightAvgEnding(today, 7), b7 = weightAvgEnding(addDays(today, -21), 7);
+  if (a7.n >= 3 && b7.n >= 3) {
+    if (isBuildGoal(t) && a7.avg - b7.avg < 0.2) flags.push({ sev: 0.6, title: 'Weight has stalled for 3 weeks', evidence: '7-day average ' + wTxt(a7.avg) + ' vs ' + wTxt(b7.avg) + ' three weeks ago.',
+      fix: 'If your waist isn’t shrinking either, add 150 kcal a day from carbs (about 40g more rice at dinner) and recheck in two weeks.', why: 'If weight and waist are both flat, the surplus has gone and muscle growth slows with it.' });
+    if (t === 'lose' && a7.avg - b7.avg > -0.2) flags.push({ sev: 0.6, title: 'Weight loss has stalled', evidence: '7-day average ' + wTxt(a7.avg) + ' vs ' + wTxt(b7.avg) + ' three weeks ago.', fix: 'Trim 150 kcal a day and add 2,000 steps.', why: 'Your body adapts; small adjustments restart progress.' });
+  }
+  flags.sort(function(a, b){ return b.sev - a.sev; });
+  return { days: n, flags: flags, wins: wins };
+}
+function scoreCell(label, val, sub, hit){
+  return '<div class="score ' + (hit === true ? 'hit' : (hit === false ? 'miss' : '')) + '"><div class="score-label">' + label + '</div><div class="score-val">' + val + '</div><div class="score-target">' + sub + '</div></div>';
+}
+function buildWeekReport(an){
+  var ls = addDays(startOfWeek(todayStr()), -7), dates = datesInRange(ls, 7), lines = [];
+  var aw = avgWeighinField(dates, 'weightKg'), pw = avgWeighinField(datesInRange(addDays(ls, -7), 7), 'weightKg');
+  var wa = avgWeighinField(dates, 'waistCm'), pwa = avgWeighinField(datesInRange(addDays(ls, -7), 7), 'waistCm');
+  lines.push('Week of ' + parseDateStr(ls).toLocaleDateString('en-GB', {day:'numeric', month:'short'}));
+  if (aw != null) lines.push('Weight: ' + wTxt(aw) + ' avg' + (pw != null ? ' (' + (aw - pw >= 0 ? '+' : '') + wDisp(aw - pw).toFixed(2) + ' ' + wUnit() + ')' : ''));
+  if (wa != null) lines.push('Waist: ' + wa.toFixed(1) + ' cm' + (pwa != null ? ' (' + (wa - pwa >= 0 ? '+' : '') + (wa - pwa).toFixed(1) + ' cm)' : ''));
+  var cal = avgFoodField(dates, 'calories'), p = avgFoodField(dates, 'protein'), c = avgFoodField(dates, 'carbs');
+  if (cal != null) lines.push('Food: ' + Math.round(cal) + ' kcal, ' + Math.round(p) + 'g protein, ' + Math.round(c) + 'g carbs a day');
+  lines.push('Training: ' + distinctDates(sessionsIn(ls, addDays(ls, 6))) + ' sessions');
+  if (an.wins.length) lines.push('Keep: ' + an.wins[0]);
+  if (an.flags.length) lines.push('Fix: ' + an.flags[0].title + ' — ' + an.flags[0].fix);
+  return lines.join('\n');
+}
+function buildBriefingHtml(){
+  if (!state.goals) return '';
+  var t = goalTypeNow(), today = todayStr(), y = addDays(today, -1), yt = dayTotalsFor(y), tg = dayTargetsFor(y);
+  var html = '<div class="card"><div class="brief-head"><h2>Morning briefing</h2><span class="brief-date">' + escapeHtml(shortDate(today)) + '</span></div><div class="brief-sub">Yesterday</div>';
+  if (!yt.n) html += '<div class="brief-empty">Nothing logged yesterday. Log today so I can coach you properly.</div>';
+  else {
+    var calHit = isBuildGoal(t) ? (yt.cal >= tg.cal * 0.9 && yt.cal <= tg.cal * 1.15) : (yt.cal <= tg.cal * 1.05 && yt.cal >= tg.cal * 0.8);
+    var carbHit = isBuildGoal(t) ? yt.c >= tg.c * 0.85 : yt.c <= tg.c * 1.15;
+    var ys = sessionsOn(y), planned = planFor(y) || [], trained = ys.length > 0, restY = !trained && planned.length === 0;
+    html += '<div class="score-grid">' + scoreCell('Calories', Math.round(yt.cal), 'of ' + Math.round(tg.cal), calHit) +
+      scoreCell('Protein', Math.round(yt.p) + 'g', 'of ' + Math.round(tg.p) + 'g', yt.p >= tg.p * 0.9) +
+      scoreCell('Carbs', Math.round(yt.c) + 'g', 'of ' + Math.round(tg.c) + 'g', carbHit) +
+      scoreCell('Training', trained ? 'Done' : (restY ? 'Rest' : 'Missed'), trained ? escapeHtml(ys[0].type) : (planned.length ? escapeHtml(planned[0]) : 'rest day'), trained || restY) + '</div>';
+  }
+  var an = analyzeWeek();
+  if (an.flags.length) {
+    var f = an.flags[0];
+    html += '<div class="focus-box"><div class="focus-kicker">Focus this week</div><div class="focus-title">' + f.title + '</div><div class="focus-evidence">' + f.evidence + '</div>' +
+      '<div class="focus-fix"><b>Fix:</b> ' + f.fix + '</div><div class="focus-why">Why: ' + f.why + '</div></div>';
+    an.flags.slice(1, 3).forEach(function(w){ html += '<div class="watch"><b>Also watch:</b> ' + w.title + '. ' + w.evidence + '</div>'; });
+  } else if (an.days < 3) html += '<div class="tip">Log at least 3 full days and I’ll start spotting patterns and telling you what to fix.</div>';
+  else html += '<div class="tip"><b>No recurring gaps this week.</b> Keep doing exactly what you’re doing.</div>';
+  if (an.wins.length) html += '<div class="win">Win: ' + an.wins[0] + '</div>';
+  var ts = sessionsOn(today).filter(function(s){ return !/walk/i.test(s.type); });
+  if (ts.length && isBuildGoal(t) && new Date().getHours() < 17) html += '<div class="tip"><b>Fuel today’s session</b> (' + escapeHtml(ts.map(function(s){ return s.type; }).join(' + ')) + '): 40–60g carbs 1–2 hours before, e.g. a banana and 50g oats. Carbs power the session so protein goes to muscle.</div>';
+  var wt = state.weighins[today], av = weightAvgEnding(y, 7);
+  if (wt && num(wt.weightKg) && av.n >= 3) {
+    var diff = num(wt.weightKg) - av.avg;
+    if (diff >= 0.5) html += '<div class="tip">Scale is up ' + wDisp(diff).toFixed(1) + ' ' + wUnit() + ' on your 7-day average. That’s water and food (more carbs hold more water), not fat. The trend is what counts.</div>';
+    else if (diff <= -0.6) html += '<div class="tip">Scale is down ' + wDisp(-diff).toFixed(1) + ' ' + wUnit() + ' on your average, most likely water. One reading doesn’t change the plan.</div>';
+  }
+  if (weekIdx(today) === 0) {
+    state.reportText = buildWeekReport(an);
+    html += '<div class="brief-sub">Last week</div><div class="report">' + escapeHtml(state.reportText) + '</div><button type="button" class="btn small" id="copy-report" style="margin-top:8px">Copy report</button>';
+  }
+  return html + '</div>';
+}
+
+// Today interactions
+document.addEventListener('click', function(e){
+  var go = e.target.closest('.check-item[data-goto-tab]');
+  if (go && !e.target.closest('form,button')) { goToTab(go.dataset.gotoTab); return; }
+  var act = e.target.closest('[data-action]');
+  if (act) { if (act.dataset.action === 'import') $('import-file').click(); if (act.dataset.action === 'goals') goToTab('goals'); return; }
+  if (e.target.closest('#copy-report') && state.reportText) {
+    try { navigator.clipboard.writeText(state.reportText).then(function(){ showToast('Report copied.'); }, function(){ showToast('Couldn’t copy here; select the text instead.'); }); }
+    catch (err) { showToast('Couldn’t copy here; select the text instead.'); }
+    return;
+  }
+  var mv = e.target.closest('[data-move]'); if (mv) { openMove(mv.dataset.move); return; }
+  var sk = e.target.closest('[data-skip]'); if (sk) { skipSession(sk.dataset.skip); return; }
+  var ap = e.target.closest('#apply-weekly-adjust');
+  if (ap && state.goals) {
+    var delta = num(ap.dataset.delta); ap.disabled = true;
+    DB.doc('goals/current').update({ targetCalories: Math.round(Math.max(0, num(state.goals.targetCalories) + delta)), targetCarbs: Math.round(Math.max(0, num(state.goals.targetCarbs) + delta / 4)), lastAdjustWeek: startOfWeek(todayStr()) })
+      .then(function(){ showToast('Targets updated: ' + (delta > 0 ? '+' : '') + delta + ' kcal from carbs.'); });
+  }
+});
+document.addEventListener('submit', function(e){
+  var f = e.target;
+  if (f.id === 'qw-form') {
+    e.preventDefault();
+    var v = num($('qw-weight').value); if (!v) return;
+    var t = todayStr();
+    DB.collection('weighins').doc(t).set(Object.assign({}, state.weighins[t] || {}, { date: t, weightKg: +wToKg(v).toFixed(2), loggedAt: new Date().toISOString() }));
+    showToast('Weight saved.');
+  } else if (f.dataset && f.dataset.quickField) {
+    e.preventDefault();
+    var val = num(f.querySelector('input').value); if (!val) return;
+    var d = todayStr(), data = Object.assign({}, state.weighins[d] || {}, { date: d }); data[f.dataset.quickField] = val;
+    DB.collection('weighins').doc(d).set(data); showToast('Saved.');
+  }
+});
+
+// ---------- sessions: skip & move ----------
+function skipSession(id){
+  var s = sessionById(id); if (!s) return;
+  if (s.virtual) {
+    addSkip('ex', s.date, s.key, { type: s.type });
+    showToast(s.type + ' skipped on ' + shortDate(s.date) + '.', function(){ removeSkip('ex', s.date, s.key); });
+  } else scheduleDelete(id, 'exercise', s.type + ' removed.');
+}
+var moveOverlay = null;
+function openMove(id){
+  var s = sessionById(id); if (!s) return;
+  if (!moveOverlay) { moveOverlay = document.createElement('div'); moveOverlay.className = 'overlay'; document.body.appendChild(moveOverlay);
+    moveOverlay.addEventListener('click', function(e){ if (e.target === moveOverlay || e.target.closest('[data-close]')) moveOverlay.hidden = true; }); }
+  var base = s.date < todayStr() ? todayStr() : s.date, d1 = addDays(base, 1), d2 = addDays(base, 2);
+  moveOverlay.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><div class="sheet-head"><h2>Move ' + escapeHtml(s.type) + '</h2><button type="button" class="sheet-close" data-close aria-label="Close">×</button></div>' +
+    '<p class="hint" style="margin-top:-6px">Planned for ' + shortDate(s.date) + '. Calories follow the session to its new day.</p>' +
+    '<div class="btn-row">' + (s.date !== todayStr() ? '<button type="button" class="btn" data-to="' + todayStr() + '">Today</button>' : '') +
+    '<button type="button" class="btn" data-to="' + d1 + '">' + shortDate(d1) + '</button><button type="button" class="btn" data-to="' + d2 + '">' + shortDate(d2) + '</button></div>' +
+    '<div class="row2 field" style="margin-top:14px"><div><label for="move-date">Or pick a date</label><input type="date" id="move-date" value="' + d1 + '"></div><div style="display:flex;align-items:flex-end"><button type="button" class="btn primary block" data-to-pick>Move</button></div></div></div>';
+  moveOverlay.hidden = false;
+  moveOverlay.querySelectorAll('[data-to]').forEach(function(b){ b.addEventListener('click', function(){ doMove(s, b.dataset.to); }); });
+  moveOverlay.querySelector('[data-to-pick]').addEventListener('click', function(){ var v = $('move-date').value; if (v) doMove(s, v); });
+}
+function doMove(s, to){
+  moveOverlay.hidden = true;
+  if (to === s.date) return;
+  var note = 'Moved from ' + parseDateStr(s.date).toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'});
+  if (s.virtual) {
+    var rec = { date: to, type: s.type, durationMin: s.durationMin, intensity: s.intensity, caloriesBurned: s.caloriesBurned, notes: note, loggedAt: new Date().toISOString() };
+    addSkip('ex', s.date, s.key, { type: s.type, reason: 'moved', movedTo: to });
+    DB.collection('exercise').add(rec).then(function(r){
+      showToast(s.type + ' moved to ' + shortDate(to) + '.', function(){ DB.collection('exercise').doc(r.id).delete(); removeSkip('ex', s.date, s.key); });
+    });
+  } else {
+    var orig = state.exercise.filter(function(x){ return x.id === s.id; })[0]; if (!orig) return;
+    var upd = Object.assign({}, orig); delete upd.id; var before = Object.assign({}, upd);
+    upd.date = to; upd.notes = note;
+    DB.collection('exercise').doc(s.id).set(upd);
+    showToast(s.type + ' moved to ' + shortDate(to) + '.', function(){ DB.collection('exercise').doc(s.id).set(before); });
+  }
+}
+function scheduleDelete(id, col, label){
+  state.pendingDeletes[id] = true; renderAll();
+  var timer = setTimeout(function(){ if (!state.pendingDeletes[id]) return; delete state.pendingDeletes[id]; DB.collection(col).doc(id).delete(); }, 4500);
+  showToast(label, function(){ clearTimeout(timer); delete state.pendingDeletes[id]; renderAll(); });
+}
+addEventListener('pagehide', function(){ Object.keys(state.pendingDeletes).forEach(function(id){
+  ['food','exercise'].forEach(function(c){ if ((Store.cache[c] || {})[id]) DB.collection(c).doc(id).delete(); }); }); });
+
+// ---------- FOOD ----------
+function renderFood(){
+  $('food-day-label').textContent = friendlyDate(state.foodDate);
+  $('add-to-label').textContent = 'Adding to ' + (state.foodDate === todayStr() ? 'today' : friendlyDate(state.foodDate));
+  var el = $('food-list'); if (!state.ready) { el.innerHTML = '<div class="loading-note">Loading…</div>'; return; }
+  var entries = foodOn(state.foodDate), notToday = state.foodDate !== todayStr(), tg = state.goals ? dayTargetsFor(state.foodDate) : null;
+  var totals = { cal: 0, p: 0, c: 0, f: 0 };
+  entries.forEach(function(f){ totals.cal += num(f.calories); totals.p += num(f.protein); totals.c += num(f.carbs); totals.f += num(f.fat); });
+  $('food-day-total').innerHTML = '<div class="day-total"><span><b>' + Math.round(totals.cal) + '</b>' + (tg ? ' of ' + Math.round(tg.cal) + ' kcal' : ' kcal') + '</span><span>' +
+    Math.round(totals.p) + 'P · ' + Math.round(totals.c) + 'C · ' + Math.round(totals.f) + 'F</span></div>';
+  $('food-copy-day').innerHTML = (notToday && entries.some(function(f){ return !f.auto; })) ? '<button type="button" class="btn block" id="copy-day-btn" style="margin-top:10px">Copy this day to today</button>' : '';
+  if (isAway(state.foodDate)) $('food-copy-day').innerHTML += '<p class="hint">You’re marked as away on this day, so automatic meals are paused.</p>';
+  if (!entries.length) { el.innerHTML = '<div class="empty" style="padding:20px 8px">Nothing logged for this day yet. Add food below.</div>'; return; }
+  var html = '';
+  MEALS.forEach(function(meal){
+    var items = entries.filter(function(f){ return f.meal === meal; }); if (!items.length) return;
+    var mc = items.reduce(function(s, f){ return s + num(f.calories); }, 0), autoIds = {};
+    items.forEach(function(f){ if (f.auto) autoIds[f.mealId] = f.mealName; });
+    html += '<div class="meal-group"><div class="meal-group-head"><h3>' + getMealIcon(meal) + MEAL_LABELS[meal] + '</h3><span class="totals">' + Math.round(mc) + ' kcal</span></div>';
+    items.forEach(function(f){
+      html += '<div class="entry" data-edit-food="' + escapeHtml(f.id) + '"><div class="desc"><div class="desc-text">' + escapeHtml(f.description) +
+        '<div class="sub">' + (f.auto ? 'Auto · ' : '') + [Math.round(num(f.protein)) + 'g P', Math.round(num(f.carbs)) + 'g C', Math.round(num(f.fat)) + 'g F'].join(' · ') + '</div></div></div>' +
+        '<div class="nums">' + Math.round(num(f.calories)) + ' kcal</div><button type="button" class="btn danger" data-delete-food="' + escapeHtml(f.id) + '">' + (f.auto ? 'Skip' : 'Remove') + '</button></div>';
+    });
+    Object.keys(autoIds).forEach(function(mid){ html += '<button type="button" class="btn small" data-skip-meal="' + escapeHtml(mid) + '" style="margin-top:6px">Didn’t have ' + escapeHtml((autoIds[mid] || 'this meal').toLowerCase()) + ' today</button>'; });
+    if (notToday && items.some(function(f){ return !f.auto; })) html += '<button type="button" class="btn small" data-copy-meal="' + meal + '" style="margin-top:6px">Copy ' + MEAL_LABELS[meal].toLowerCase() + ' to today</button>';
+    html += '</div>';
+  });
+  el.innerHTML = html + '<p class="hint">Tap an item to edit it. “Auto” items come from a saved meal set to every day.</p>';
+}
+function copyEntriesToToday(entries){
+  var now = new Date().toISOString();
+  entries.forEach(function(f){ DB.collection('food').add({ date: todayStr(), meal: f.meal, description: f.description, calories: num(f.calories), protein: num(f.protein), carbs: num(f.carbs), fat: num(f.fat), loggedAt: now }); });
+  showToast('Copied to today.');
+}
+$('food-copy-day').addEventListener('click', function(e){ if (e.target.closest('#copy-day-btn')) copyEntriesToToday(foodOn(state.foodDate).filter(function(f){ return !f.auto; })); });
+$('food-prev').addEventListener('click', function(){ state.foodDate = addDays(state.foodDate, -1); renderFood(); });
+$('food-next').addEventListener('click', function(){ state.foodDate = addDays(state.foodDate, 1); renderFood(); });
+$('food-list').addEventListener('click', function(e){
+  var del = e.target.closest('[data-delete-food]');
+  if (del) { removeFood(del.dataset.deleteFood); return; }
+  var sm = e.target.closest('[data-skip-meal]');
+  if (sm) { var mid = sm.dataset.skipMeal, d = state.foodDate; addSkip('meal', d, mid); showToast('Skipped for ' + friendlyDate(d).toLowerCase() + '.', function(){ removeSkip('meal', d, mid); }); return; }
+  var cm = e.target.closest('[data-copy-meal]');
+  if (cm) { copyEntriesToToday(foodOn(state.foodDate).filter(function(f){ return f.meal === cm.dataset.copyMeal && !f.auto; })); return; }
+  var row = e.target.closest('[data-edit-food]'); if (row) startEditFood(row.dataset.editFood);
+});
+function removeFood(id){
+  if (id.indexOf('a|') === 0) { var p = id.split('|'), key = p[2] + '.' + p[3]; addSkip('item', p[1], key); showToast('Skipped for that day.', function(){ removeSkip('item', p[1], key); }); }
+  else scheduleDelete(id, 'food', 'Entry removed.');
+}
+function showAddTab(name){
+  document.querySelectorAll('[data-addtab]').forEach(function(b){ b.classList.toggle('on', b.dataset.addtab === name); });
+  document.querySelectorAll('[data-addpanel]').forEach(function(p){ p.hidden = p.dataset.addpanel !== name; });
+}
+document.querySelector('.add-tabs').addEventListener('click', function(e){ var b = e.target.closest('[data-addtab]'); if (b) showAddTab(b.dataset.addtab); });
+function startEditFood(id){
+  var f = foodOn(state.foodDate).filter(function(x){ return x.id === id; })[0]; if (!f) return;
+  state.editingFoodId = f.auto ? null : id; state.editingAuto = f.auto ? { date: f.date, key: f.mealId + '.' + f.idx } : null;
+  $('food-date').value = f.date; $('food-meal').value = f.meal; $('food-desc').value = f.description;
+  $('food-cal').value = f.calories || ''; $('food-protein').value = f.protein || ''; $('food-carbs').value = f.carbs || ''; $('food-fat').value = f.fat || '';
+  $('food-servings').value = 1; state.foodBase = null; updateFoodFormMode(true);
+  showAddTab('manual'); $('add-food-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function clearFoodForm(){
+  ['food-desc','food-cal','food-protein','food-carbs','food-fat'].forEach(function(i){ $(i).value = ''; });
+  $('food-servings').value = 1; state.foodBase = null; state.editingFoodId = null; state.editingAuto = null; $('food-date').value = state.foodDate; updateFoodFormMode(false);
+}
+function updateFoodFormMode(editing){ $('food-edit-note').hidden = !editing; document.querySelector('#food-form button[type=submit]').textContent = editing ? 'Save changes' : 'Add entry'; }
+$('food-edit-cancel').addEventListener('click', clearFoodForm);
+$('food-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  var data = { date: $('food-date').value || todayStr(), meal: $('food-meal').value, description: $('food-desc').value.trim(), calories: num($('food-cal').value),
+    protein: num($('food-protein').value), carbs: num($('food-carbs').value), fat: num($('food-fat').value), loggedAt: new Date().toISOString() };
+  if (!data.description) return;
+  if (state.editingFoodId) DB.collection('food').doc(state.editingFoodId).set(data);
+  else { if (state.editingAuto) addSkip('item', state.editingAuto.date, state.editingAuto.key); DB.collection('food').add(data); }
+  showToast(state.editingFoodId || state.editingAuto ? 'Entry updated.' : 'Added to ' + friendlyDate(data.date).toLowerCase() + '.');
+  state.foodDate = data.date; clearFoodForm(); renderFood();
+});
+$('food-desc').addEventListener('input', function(){
+  var v = this.value.trim().toLowerCase(), match = null;
+  Object.keys(state.foods).forEach(function(id){ if ((state.foods[id].name || '').toLowerCase() === v) match = state.foods[id]; });
+  state.foodBase = match ? { cal: num(match.calories), p: num(match.protein), c: num(match.carbs), f: num(match.fat) } : null;
+  applyServings();
+});
+function applyServings(){
+  if (!state.foodBase) return; var m = num($('food-servings').value) || 1;
+  $('food-cal').value = Math.round(state.foodBase.cal * m); $('food-protein').value = Math.round(state.foodBase.p * m); $('food-carbs').value = Math.round(state.foodBase.c * m); $('food-fat').value = Math.round(state.foodBase.f * m);
+}
+$('food-servings').addEventListener('input', applyServings);
+function saveFavourite(f){
+  var id = slugify(f.name), ex = state.foods[id];
+  return DB.collection('foods').doc(id).set({ name: f.name, servingLabel: f.servingLabel || (ex && ex.servingLabel) || '', calories: num(f.calories), protein: num(f.protein), carbs: num(f.carbs), fat: num(f.fat),
+    useCount: ex ? num(ex.useCount) + 1 : 1, lastUsed: new Date().toISOString() });
+}
+$('food-save-star').addEventListener('click', function(){
+  var name = $('food-desc').value.trim(); if (!name) { showToast('Add a description first.'); return; }
+  saveFavourite({ name: name, calories: $('food-cal').value, protein: $('food-protein').value, carbs: $('food-carbs').value, fat: $('food-fat').value }); showToast('Saved to favourites.');
+});
+function renderFoodSuggestions(){ $('food-suggestions').innerHTML = Object.keys(state.foods).map(function(id){ return '<option value="' + escapeHtml(state.foods[id].name) + '">'; }).join(''); }
+function renderQuickAdd(){
+  var el = $('quick-add-chips'), arr = Object.keys(state.foods).map(function(id){ return Object.assign({ id: id }, state.foods[id]); });
+  arr.sort(function(a, b){ return num(b.useCount) - num(a.useCount); });
+  el.innerHTML = arr.length ? '<div class="chip-row">' + arr.slice(0, 12).map(function(f){ return '<button type="button" class="chip" data-quick-food="' + escapeHtml(f.id) + '">' + escapeHtml(f.name) + '</button>'; }).join('') + '</div><p class="hint">Tap to add to ' + friendlyDate(state.foodDate).toLowerCase() + ' (' + MEAL_LABELS[defaultMeal()].toLowerCase() + ').</p>'
+    : '<div class="loading-note" style="text-align:left">Save foods with ☆ and they’ll appear here for one-tap logging.</div>';
+}
+$('quick-add-chips').addEventListener('click', function(e){
+  var b = e.target.closest('[data-quick-food]'); if (!b) return;
+  var f = state.foods[b.dataset.quickFood]; if (!f) return;
+  DB.collection('food').add({ date: state.foodDate, meal: defaultMeal(), description: f.name, calories: num(f.calories), protein: num(f.protein), carbs: num(f.carbs), fat: num(f.fat), loggedAt: new Date().toISOString() })
+    .then(function(r){ DB.collection('foods').doc(b.dataset.quickFood).update({ useCount: num(f.useCount) + 1, lastUsed: new Date().toISOString() });
+      showToast(f.name + ' added.', function(){ DB.collection('food').doc(r.id).delete(); }); });
+});
+function renderSavedMeals(){
+  var el = $('saved-meals-list'), arr = Object.keys(state.meals).map(function(id){ return Object.assign({ id: id }, state.meals[id]); });
+  if (!arr.length) { el.innerHTML = '<div class="hint">No saved meals yet.</div>'; return; }
+  el.innerHTML = arr.map(function(m){
+    var items = m.items || [], cal = items.reduce(function(s, it){ return s + num(it.calories); }, 0), auto = m.auto && m.auto.days && m.auto.days.length;
+    return '<div class="saved-meal-row"><div class="name">' + escapeHtml(m.name) + '<div class="sub">' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' · ' + Math.round(cal) + ' kcal' +
+      (auto ? ' · <span style="color:var(--accent)">logs itself every day</span>' : '') + '</div></div><div class="actions">' +
+      '<button type="button" class="btn small' + (auto ? ' primary' : '') + '" data-auto-meal="' + escapeHtml(m.id) + '">' + (auto ? 'Every day ✓' : 'Every day') + '</button>' +
+      (auto ? '' : '<button type="button" class="btn small" data-log-meal="' + escapeHtml(m.id) + '">Log</button>') +
+      '<button type="button" class="btn danger" data-delete-meal="' + escapeHtml(m.id) + '">×</button></div></div>';
+  }).join('');
+}
+$('saved-meals-list').addEventListener('click', function(e){
+  var lb = e.target.closest('[data-log-meal]');
+  if (lb) { var m = state.meals[lb.dataset.logMeal]; if (!m) return; var now = new Date().toISOString();
+    (m.items || []).forEach(function(it){ DB.collection('food').add({ date: state.foodDate, meal: it.meal || 'breakfast', description: it.description, calories: num(it.calories), protein: num(it.protein), carbs: num(it.carbs), fat: num(it.fat), loggedAt: now }); });
+    showToast(m.name + ' logged.'); return; }
+  var ab = e.target.closest('[data-auto-meal]');
+  if (ab) { var id = ab.dataset.autoMeal, mm = state.meals[id], on = mm.auto && mm.auto.days && mm.auto.days.length;
+    DB.collection('meals').doc(id).update({ auto: on ? null : { days: DAY_KEYS.slice(), start: todayStr() } });
+    showToast(on ? mm.name + ' will no longer log itself.' : mm.name + ' will now log itself every day. Skip it on days you miss it, or set an away period in Goals.'); return; }
+  var db2 = e.target.closest('[data-delete-meal]');
+  if (db2) { var mid = db2.dataset.deleteMeal, saved = state.meals[mid];
+    DB.collection('meals').doc(mid).delete(); showToast('Meal removed.', function(){ DB.collection('meals').doc(mid).set(saved); }); }
+});
+function renderMealBuilderRows(){
+  $('meal-builder-rows').innerHTML = state.mealBuilderRows.map(function(r, i){
+    return '<div class="meal-row"><input type="text" data-mb="description" data-i="' + i + '" placeholder="Item" value="' + escapeHtml(r.description || '') + '">' +
+      '<select data-mb="meal" data-i="' + i + '">' + MEALS.map(function(m){ return '<option value="' + m + '"' + (r.meal === m ? ' selected' : '') + '>' + MEAL_LABELS[m] + '</option>'; }).join('') + '</select>' +
+      '<input type="number" data-mb="calories" data-i="' + i + '" placeholder="kcal" value="' + (r.calories || '') + '" inputmode="numeric">' +
+      '<input type="number" data-mb="protein" data-i="' + i + '" placeholder="P" value="' + (r.protein || '') + '" inputmode="numeric">' +
+      '<input type="number" data-mb="carbs" data-i="' + i + '" placeholder="C" value="' + (r.carbs || '') + '" inputmode="numeric">' +
+      '<button type="button" data-mb-remove="' + i + '" class="btn danger" aria-label="Remove item">×</button></div>';
+  }).join('');
+}
+$('meal-add-row').addEventListener('click', function(){ state.mealBuilderRows.push({ meal: 'breakfast' }); renderMealBuilderRows(); });
+$('meal-builder-rows').addEventListener('input', function(e){ var t = e.target.closest('[data-mb]'); if (t) state.mealBuilderRows[+t.dataset.i][t.dataset.mb] = t.value; });
+$('meal-builder-rows').addEventListener('click', function(e){ var r = e.target.closest('[data-mb-remove]'); if (r) { state.mealBuilderRows.splice(+r.dataset.mbRemove, 1); renderMealBuilderRows(); } });
+$('meal-builder-toggle').addEventListener('click', function(){
+  var f = $('meal-builder-form'), show = f.hidden; f.hidden = !show; this.textContent = show ? 'Cancel' : '+ New meal';
+  if (show) { state.mealBuilderRows = [{ meal: 'breakfast' }]; renderMealBuilderRows(); }
+});
+$('meal-builder-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  var name = $('meal-name').value.trim(); if (!name) return;
+  var items = state.mealBuilderRows.filter(function(r){ return r.description && num(r.calories) > 0; }).map(function(r){ return { meal: r.meal || 'breakfast', description: r.description, calories: num(r.calories), protein: num(r.protein), carbs: num(r.carbs), fat: num(r.fat) }; });
+  if (!items.length) { showToast('Add at least one item with calories.'); return; }
+  DB.collection('meals').doc(slugify(name)).set({ name: name, items: items, createdAt: new Date().toISOString() });
+  $('meal-name').value = ''; state.mealBuilderRows = []; $('meal-builder-form').hidden = true; $('meal-builder-toggle').textContent = '+ New meal'; showToast('Meal saved.');
+});
+var pasteParsed = [];
+$('paste-preview-btn').addEventListener('click', function(){
+  pasteParsed = []; var skipped = 0;
+  $('paste-text').value.split('\n').map(function(l){ return l.trim(); }).filter(Boolean).forEach(function(line){
+    var p = line.split('|').map(function(x){ return x.trim(); }); if (p.length < 3) { skipped++; return; }
+    var meal = p[0].toLowerCase(); if (MEALS.indexOf(meal) < 0) meal = 'snack';
+    if (!p[1] || !num(p[2])) { skipped++; return; }
+    pasteParsed.push({ meal: meal, description: p[1], calories: num(p[2]), protein: num(p[3]), carbs: num(p[4]), fat: num(p[5]) });
+  });
+  $('paste-preview').innerHTML = pasteParsed.length ? '<table class="preview-table"><tr><th>Meal</th><th>Item</th><th>kcal</th><th>P</th><th>C</th><th>F</th></tr>' +
+    pasteParsed.map(function(p){ return '<tr><td>' + MEAL_LABELS[p.meal] + '</td><td>' + escapeHtml(p.description) + '</td><td>' + p.calories + '</td><td>' + p.protein + '</td><td>' + p.carbs + '</td><td>' + p.fat + '</td></tr>'; }).join('') +
+    '</table><button type="button" class="btn primary block" id="paste-add-all" style="margin-top:10px">Add all (' + pasteParsed.length + ')</button>'
+    : '<div class="hint">No valid lines found' + (skipped ? ' (' + skipped + ' skipped)' : '') + '.</div>';
+});
+$('paste-preview').addEventListener('click', function(e){
+  if (!e.target.closest('#paste-add-all')) return;
+  var now = new Date().toISOString();
+  pasteParsed.forEach(function(p){ DB.collection('food').add(Object.assign({}, p, { date: state.foodDate, loggedAt: now })); });
+  showToast(pasteParsed.length + ' items added.'); $('paste-text').value = ''; $('paste-preview').innerHTML = ''; pasteParsed = [];
+});
+
+// ---------- EXERCISE ----------
+function renderExercise(){
+  var today = todayStr(), thisWeek = startOfWeek(today), ws = state.exWeekStart || thisWeek, we = addDays(ws, 6);
+  $('ex-week-label').textContent = ws === thisWeek ? 'This week' : ws === addDays(thisWeek, -7) ? 'Last week' : ws === addDays(thisWeek, 7) ? 'Next week' : 'Week of ' + parseDateStr(ws).toLocaleDateString('en-GB', {day:'numeric', month:'short'});
+  var items = sessionsIn(ws, we).sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  var done = items.filter(function(x){ return x.date <= today; }), goal = state.goals ? num(state.goals.weeklyExerciseGoal) : 0;
+  var mins = done.reduce(function(s, x){ return s + num(x.durationMin); }, 0);
+  $('exercise-summary').innerHTML = '<div class="ring-stat"><div class="num">' + distinctDates(done) + (goal ? ' / ' + goal : '') + '</div><div class="label">days trained · ' + mins + ' min</div></div>' +
+    '<p class="hint">Sessions come from your routine automatically and count as done once the day arrives. Tap <b>Move</b> to change the day, or <b>Skip</b> if you miss one.</p>';
+  if (!items.length) { $('exercise-list').innerHTML = '<div class="empty" style="padding:16px 8px">No sessions this week.</div>'; return; }
+  $('exercise-list').innerHTML = items.map(function(x){
+    var future = x.date > today, sets = (x.sets || []).map(function(s){ return escapeHtml(s.exercise) + ' ' + num(s.weightKg) + 'kg×' + num(s.reps); }).join(', ');
+    var tag = future ? 'Planned' : (x.virtual ? 'Done · from routine' : 'Done');
+    return '<div class="entry' + (future ? ' planned' : '') + '" data-edit-ex="' + escapeHtml(x.id) + '"><div class="desc">' + getExerciseIcon(x.type) + '<div class="desc-text">' + escapeHtml(x.type) +
+      '<div class="sub">' + friendlyDate(x.date) + ' · ' + tag + (x.notes && x.notes !== 'From routine' ? ' · ' + escapeHtml(x.notes) : '') + (sets ? '<br>' + sets : '') + '</div>' +
+      '<div class="btn-row" style="margin-top:6px"><button type="button" class="btn small" data-move="' + escapeHtml(x.id) + '">Move</button><button type="button" class="btn small" data-skip="' + escapeHtml(x.id) + '">' + (x.virtual ? 'Skip' : 'Remove') + '</button></div></div></div>' +
+      '<div class="nums">' + num(x.durationMin) + ' min' + (num(x.caloriesBurned) ? '<br>' + Math.round(x.caloriesBurned) + ' kcal' : '') + '</div></div>';
+  }).join('');
+}
+$('ex-week-prev').addEventListener('click', function(){ state.exWeekStart = addDays(state.exWeekStart || startOfWeek(todayStr()), -7); renderExercise(); });
+$('ex-week-next').addEventListener('click', function(){ state.exWeekStart = addDays(state.exWeekStart || startOfWeek(todayStr()), 7); renderExercise(); });
+$('exercise-list').addEventListener('click', function(e){
+  if (e.target.closest('button')) return;
+  var row = e.target.closest('[data-edit-ex]'); if (row) startEditExercise(row.dataset.editEx);
+});
+function oneRM(w, r){ return w * (1 + r / 30); }
+function findExerciseHistory(name, excludeId){
+  var n = (name || '').trim().toLowerCase(); if (!n) return null;
+  var byDate = {};
+  state.exercise.forEach(function(x){ if (excludeId && x.id === excludeId) return;
+    (x.sets || []).forEach(function(s){ if ((s.exercise || '').trim().toLowerCase() === n) (byDate[x.date] = byDate[x.date] || []).push(s); }); });
+  var dates = Object.keys(byDate).sort(); if (!dates.length) return null;
+  function best(arr){ return arr.reduce(function(b, s){ return (!b || oneRM(num(s.weightKg), num(s.reps)) > oneRM(num(b.weightKg), num(b.reps))) ? s : b; }, null); }
+  var all = []; dates.forEach(function(d){ all = all.concat(byDate[d]); });
+  return { lastDate: dates[dates.length - 1], lastTop: best(byDate[dates[dates.length - 1]]), bestEver: best(all) };
+}
+function updateSetFeedback(i){
+  var r = state.exSetsRows[i], el = document.querySelector('[data-es-feedback="' + i + '"]'); if (!el || !r) return;
+  if (!r.exercise || !r.exercise.trim()) { el.textContent = ''; el.className = 'set-note'; return; }
+  var h = findExerciseHistory(r.exercise, state.editingExerciseId);
+  if (!h || !h.lastTop) { el.textContent = 'New exercise: no history yet.'; el.className = 'set-note'; return; }
+  var w = num(r.weightKg), rp = num(r.reps), text = 'Last (' + friendlyDate(h.lastDate) + '): ' + num(h.lastTop.weightKg) + 'kg × ' + num(h.lastTop.reps), pr = false;
+  if (w > 0 && rp > 0) { var c1 = oneRM(w, rp), l1 = oneRM(num(h.lastTop.weightKg), num(h.lastTop.reps));
+    text += ' ' + (Math.abs(c1 - l1) < 0.5 ? '→' : (c1 > l1 ? '↑' : '↓'));
+    if (h.bestEver && c1 > oneRM(num(h.bestEver.weightKg), num(h.bestEver.reps)) + 0.01) { text += ' · New personal best'; pr = true; } }
+  el.textContent = text; el.className = 'set-note' + (pr ? ' pr' : '');
+}
+function renderExSetsRows(){
+  $('ex-sets-rows').innerHTML = state.exSetsRows.map(function(r, i){
+    return '<div class="meal-row"><input type="text" data-es="exercise" data-i="' + i + '" placeholder="Exercise" value="' + escapeHtml(r.exercise || '') + '">' +
+      '<input type="number" data-es="weightKg" data-i="' + i + '" placeholder="Kg" step="0.5" value="' + (r.weightKg || '') + '" inputmode="decimal">' +
+      '<input type="number" data-es="reps" data-i="' + i + '" placeholder="Reps" value="' + (r.reps || '') + '" inputmode="numeric">' +
+      '<button type="button" data-es-remove="' + i + '" class="btn danger" aria-label="Remove set">×</button></div><div class="set-note" data-es-feedback="' + i + '"></div>';
+  }).join('');
+  state.exSetsRows.forEach(function(r, i){ updateSetFeedback(i); });
+}
+$('ex-sets-rows').addEventListener('input', function(e){ var t = e.target.closest('[data-es]'); if (!t) return; state.exSetsRows[+t.dataset.i][t.dataset.es] = t.value; updateSetFeedback(+t.dataset.i); });
+$('ex-sets-rows').addEventListener('click', function(e){ var r = e.target.closest('[data-es-remove]'); if (r) { state.exSetsRows.splice(+r.dataset.esRemove, 1); renderExSetsRows(); } });
+$('ex-add-set').addEventListener('click', function(){ state.exSetsRows.push({}); renderExSetsRows(); });
+$('ex-repeat-last').addEventListener('click', function(){
+  var tv = $('ex-type').value.trim().toLowerCase(); if (!tv) { showToast('Enter an activity name first.'); return; }
+  var m = state.exercise.filter(function(x){ return (x.type || '').trim().toLowerCase() === tv && x.sets && x.sets.length && x.id !== state.editingExerciseId; }).sort(function(a, b){ return a.date < b.date ? 1 : -1; });
+  if (!m.length) { showToast('No previous session with sets found for “' + $('ex-type').value + '”.'); return; }
+  state.exSetsRows = m[0].sets.map(function(s){ return { exercise: s.exercise, weightKg: s.weightKg, reps: s.reps }; }); renderExSetsRows();
+});
+function startEditExercise(id){
+  var x = sessionById(id); if (!x) return;
+  state.editingExerciseId = x.virtual ? null : id; state.editingVirtual = x.virtual ? { date: x.date, key: x.key, type: x.type } : null;
+  $('ex-date').value = x.date; $('ex-type').value = x.type; $('ex-duration').value = x.durationMin || ''; $('ex-intensity').value = x.intensity || 'moderate';
+  $('ex-cal').value = x.caloriesBurned || ''; $('ex-notes').value = x.notes && x.notes !== 'From routine' ? x.notes : '';
+  state.exSetsRows = (x.sets || []).map(function(s){ return { exercise: s.exercise, weightKg: s.weightKg, reps: s.reps }; }); renderExSetsRows();
+  $('ex-edit-note').hidden = false; document.querySelector('#exercise-form button[type=submit]').textContent = 'Save changes'; $('ex-form-title').textContent = 'Edit session';
+  $('exercise-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function cancelEditExercise(){
+  state.editingExerciseId = null; state.editingVirtual = null;
+  $('ex-type').value = ''; $('ex-duration').value = DEFAULT_SESSION_MIN; $('ex-cal').value = ''; $('ex-notes').value = ''; $('ex-date').value = todayStr();
+  state.exSetsRows = []; renderExSetsRows(); $('ex-edit-note').hidden = true; document.querySelector('#exercise-form button[type=submit]').textContent = 'Add session'; $('ex-form-title').textContent = 'Log a session';
+}
+$('ex-edit-cancel').addEventListener('click', cancelEditExercise);
+$('exercise-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  var data = { date: $('ex-date').value || todayStr(), type: $('ex-type').value.trim(), durationMin: num($('ex-duration').value), intensity: $('ex-intensity').value,
+    caloriesBurned: num($('ex-cal').value), notes: $('ex-notes').value.trim(),
+    sets: state.exSetsRows.filter(function(r){ return r.exercise && r.exercise.trim() && num(r.weightKg) > 0 && num(r.reps) > 0; }).map(function(r){ return { exercise: r.exercise.trim(), weightKg: num(r.weightKg), reps: num(r.reps) }; }),
+    loggedAt: new Date().toISOString() };
+  if (!data.type) return;
+  if (state.editingExerciseId) DB.collection('exercise').doc(state.editingExerciseId).set(data);
+  else {
+    var v = state.editingVirtual;
+    if (v && (v.date !== data.date || !sameType(v.type, data.type))) addSkip('ex', v.date, v.key, { type: v.type, reason: 'edited' });
+    DB.collection('exercise').add(data);
+  }
+  showToast(state.editingExerciseId || state.editingVirtual ? 'Session updated.' : 'Session logged.');
+  cancelEditExercise(); renderExercise();
+});
+function renderPlan(){
+  var plan = state.plan || {}, today = todayStr(), tk = DAY_KEYS[weekdayMon0(today)], ws = startOfWeek(today);
+  $('plan-view').innerHTML = WEEK_ORDER.map(function(k, i){
+    var w = plan[k] || [], d = addDays(ws, i);
+    return '<div class="plan-row"><div class="day' + (k === tk ? ' today' : '') + '">' + DAY_LABELS[k] + '</div><div class="workout' + (w.length ? '' : ' rest') + '">' +
+      (w.length ? getExerciseIcon(w[0]) + '<span>' + escapeHtml(w.join(' + ')) + '</span>' : 'Rest') + '</div></div>';
+  }).join('') + (state.plan ? '' : '<div class="hint">No routine yet. Tap Edit to add your weekly schedule; sessions will then appear automatically each week.</div>');
+}
+$('plan-edit-toggle').addEventListener('click', function(){
+  var f = $('plan-edit-form'), show = f.hidden; f.hidden = !show; $('plan-view').hidden = show; this.textContent = show ? 'Cancel' : 'Edit';
+  if (show) { var plan = state.plan || {};
+    $('plan-edit-rows').innerHTML = DAY_KEYS.map(function(k){ return '<div class="plan-edit-row"><label for="plan-' + k + '">' + DAY_LABELS[k] + '</label><input type="text" id="plan-' + k + '" value="' + escapeHtml((plan[k] || []).join(', ')) + '" placeholder="Rest"></div>'; }).join(''); }
+});
+$('plan-edit-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  var old = state.plan || {}, details = Object.assign({}, old.details || {}), data = { updatedAt: new Date().toISOString(), startDate: old.startDate || todayStr() };
+  DAY_KEYS.forEach(function(k){ data[k] = $('plan-' + k).value.split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+    data[k].forEach(function(t){ if (!details[t]) details[t] = defaultDetails(t); }); });
+  data.details = details;
+  DB.doc('plan/weekly').set(data); $('plan-edit-toggle').click(); showToast('Routine saved. Future weeks now follow it.');
+});
+
+// ---------- PROGRESS ----------
+function datesInRange(start, n){ var a = []; for (var i = 0; i < n; i++) a.push(addDays(start, i)); return a; }
+function avgWeighinField(dates, field){
+  var v = dates.map(function(d){ var r = state.weighins[d]; return r && num(r[field]) > 0 ? num(r[field]) : null; }).filter(function(x){ return x != null; });
+  return v.length ? v.reduce(function(a, b){ return a + b; }, 0) / v.length : null;
+}
+function avgFoodField(dates, field){
+  var v = dates.map(function(d){ var it = foodOn(d); return it.length ? it.reduce(function(s, f){ return s + num(f[field]); }, 0) : null; }).filter(function(x){ return x != null; });
+  return v.length ? v.reduce(function(a, b){ return a + b; }, 0) / v.length : null;
+}
+function lineChart(field, days, H, toDisp, dots){
+  var today = todayStr(), start = addDays(today, -(days - 1)), pts = [];
+  for (var i = 0; i < days; i++) { var r = state.weighins[addDays(start, i)]; pts.push({ i: i, v: r && num(r[field]) > 0 ? toDisp(num(r[field])) : null }); }
+  var vals = pts.filter(function(p){ return p.v != null; }); if (!vals.length) return null;
+  var mn = Math.min.apply(null, vals.map(function(p){ return p.v; })), mx = Math.max.apply(null, vals.map(function(p){ return p.v; }));
+  if (mn === mx) { mn -= 1; mx += 1; } var pd = (mx - mn) * 0.18; mn -= pd; mx += pd;
+  var W = 280, L = 30, R = 6, T = 10, B = 14, pw = W - L - R, ph = H - T - B;
+  function X(i){ return L + i / (days - 1) * pw; } function Y(v){ return T + (1 - (v - mn) / (mx - mn)) * ph; }
+  return { pts: pts, vals: vals, X: X, Y: Y, W: W, H: H, L: L, T: T, pw: pw, ph: ph, mn: mn, mx: mx };
+}
+function buildWeightChart(){
+  var c = lineChart('weightKg', 56, 130, wDisp); if (!c) return '<div class="empty" style="padding:24px 8px">No weigh-ins yet. Log your weight above to start your trend.</div>';
+  var avg = [];
+  for (var k = 0; k < 56; k++) { var w = []; for (var j = Math.max(0, k - 6); j <= k; j++) if (c.pts[j].v != null) w.push(c.pts[j].v);
+    if (w.length >= 2) avg.push({ i: k, v: w.reduce(function(a, b){ return a + b; }, 0) / w.length }); }
+  var path = avg.map(function(p, i){ return (i ? 'L' : 'M') + c.X(p.i).toFixed(1) + ' ' + c.Y(p.v).toFixed(1); }).join(' ');
+  return '<svg viewBox="0 0 ' + c.W + ' ' + c.H + '" style="width:100%;height:auto;display:block" role="img" aria-label="Weight trend">' +
+    '<line x1="' + c.L + '" y1="' + (c.T + c.ph) + '" x2="' + (c.L + c.pw) + '" y2="' + (c.T + c.ph) + '" stroke="var(--border)"/>' +
+    '<text x="2" y="' + (c.T + 4) + '" font-size="9" fill="var(--muted)">' + c.mx.toFixed(1) + '</text><text x="2" y="' + (c.T + c.ph) + '" font-size="9" fill="var(--muted)">' + c.mn.toFixed(1) + '</text>' +
+    c.vals.map(function(p){ return '<circle cx="' + c.X(p.i).toFixed(1) + '" cy="' + c.Y(p.v).toFixed(1) + '" r="2.2" fill="var(--muted)" opacity=".55"/>'; }).join('') +
+    (path ? '<path d="' + path + '" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' : '') + '</svg>';
+}
+function buildMiniChart(field){
+  var c = lineChart(field, 56, 68, function(v){ return v; }); if (!c || c.vals.length < 2) return '';
+  var path = c.vals.map(function(p, i){ return (i ? 'L' : 'M') + c.X(p.i).toFixed(1) + ' ' + c.Y(p.v).toFixed(1); }).join(' ');
+  return '<svg viewBox="0 0 ' + c.W + ' ' + c.H + '" style="width:100%;height:auto;display:block"><path d="' + path + '" fill="none" stroke="var(--accent-bright)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+    c.vals.map(function(p){ return '<circle cx="' + c.X(p.i).toFixed(1) + '" cy="' + c.Y(p.v).toFixed(1) + '" r="2" fill="var(--accent-bright)"/>'; }).join('') + '</svg>';
+}
+function buildRoadHtml(){
+  var g = state.goals; if (!g || !num(g.targetWeight)) return '';
+  var target = num(g.targetWeight), cur = currentWeight(); if (!cur) return '';
+  var up = target > cur, rr = weeklyRate(), start = num(g.startWeight) || cur, step = wUnit() === 'lb' ? 2 / 2.20462 : 1, steps = [];
+  if (up) for (var m = start + step; m < target; m += step) steps.push(m); else for (var m2 = start - step; m2 > target; m2 -= step) steps.push(m2);
+  steps.push(target);
+  var rows = steps.map(function(s){ var reached = up ? cur >= s : cur <= s;
+    return '<div class="road-row' + (reached ? ' reached' : '') + '"><span>' + wTxt(s, 0) + '</span><span class="eta">' + (reached ? 'reached' : (etaFor(s, cur, rr) || '—')) + '</span></div>'; }).join('');
+  var pace = rr ? ((rr.rate >= 0 ? '+' : '') + wDisp(rr.rate).toFixed(2) + ' ' + wUnit() + '/week (' + rr.basis + ')') : 'Pace appears after 2 weeks of weigh-ins.';
+  return '<div class="card"><h2>Road to ' + wTxt(target, 0) + '</h2><p class="subhead">' + pace + '</p>' + rows + '</div>';
+}
+function fmtDelta(v, unit){ if (v == null) return ''; return ' <span class="delta ' + (v > 0 ? 'up' : 'down') + '">' + (v > 0 ? '+' : '') + v.toFixed(1) + unit + '</span>'; }
+function buildVerdict(){
+  var today = todayStr(), tw = startOfWeek(today), thisD = datesInRange(tw, weekIdx(today) + 1), lastD = datesInRange(addDays(tw, -7), 7), prevD = datesInRange(addDays(tw, -14), 7);
+  var wT = avgWeighinField(thisD, 'weightKg'), wL = avgWeighinField(lastD, 'weightKg'), wP = avgWeighinField(prevD, 'weightKg');
+  var zT = avgWeighinField(thisD, 'waistCm'), zL = avgWeighinField(lastD, 'waistCm'), zP = avgWeighinField(prevD, 'waistCm');
+  var ch = wT != null && wL != null ? wT - wL : null, ch2 = wL != null && wP != null ? wL - wP : null;
+  var z2 = zT != null && zP != null ? zT - zP : (zT != null && zL != null ? zT - zL : null);
+  var t = goalTypeNow(), u = function(kg){ return wDisp(Math.abs(kg)).toFixed(2) + ' ' + wUnit(); };
+  var r = { text: '', pill: 'warn', label: 'Review', apply: null };
+  if (ch == null || ch2 == null) { r.text = 'Keep logging daily weigh-ins' + (isBuildGoal(t) ? ' and your Saturday waist' : '') + '. A trend-based suggestion needs at least two full weeks of data.'; return r; }
+  if (isBuildGoal(t)) {
+    if (ch > 0.5) { r.text = 'Gaining ' + u(ch) + ' a week, faster than muscle can grow, so much of it would be fat. Remove 150 kcal.'; r.pill = 'critical'; r.label = 'Ease off'; r.apply = -150; }
+    else if (z2 != null && z2 > 0.5) { r.text = 'Waist up ' + z2.toFixed(1) + ' cm over two weeks. Trim 150 kcal (carbs) to keep belly fat coming down while you build.'; r.pill = 'critical'; r.label = 'Waist rising'; r.apply = -150; }
+    else if (z2 != null && z2 < -0.3 && ch > -0.3) { r.text = 'Waist down ' + Math.abs(z2).toFixed(1) + ' cm with weight steady: muscle in, belly fat out. Exactly what you want. No change needed.'; r.pill = 'good'; r.label = 'Recomp working'; }
+    else if (ch < 0.1 && ch2 < 0.1) { r.text = 'Weight flat for 2 weeks' + (z2 != null ? ' and waist not shrinking' : '') + ': add 150 kcal (carbs) to keep building muscle.'; r.label = 'Add fuel'; r.apply = 150; }
+    else { r.text = 'Gaining ' + u(ch) + ' a week' + (z2 != null ? ' with a steady waist' : '') + ': on track, no change needed.'; r.pill = 'good'; r.label = 'On track'; }
+  } else if (t === 'lose') {
+    if (ch > -0.2 && ch2 > -0.2) { r.text = 'Losing under 0.2 kg a week for 2 weeks: trim 150 kcal to restart progress.'; r.label = 'Stalled'; r.apply = -150; }
+    else if (ch < -1) { r.text = 'Losing ' + u(ch) + ' a week, faster than ideal; you risk losing muscle. Add 150 kcal.'; r.pill = 'critical'; r.label = 'Too fast'; r.apply = 150; }
+    else { r.text = 'Losing ' + u(ch) + ' a week: a healthy pace. No change needed.'; r.pill = 'good'; r.label = 'On track'; }
+  } else {
+    if (Math.abs(ch) > 0.3 && Math.abs(ch2) > 0.3 && (ch > 0) === (ch2 > 0)) { r.apply = ch > 0 ? -150 : 150; r.text = (ch > 0 ? 'Gaining' : 'Losing') + ' over 0.3 kg a week for 2 weeks: ' + (ch > 0 ? 'remove' : 'add') + ' 150 kcal to hold steady.'; r.label = 'Drifting'; }
+    else { r.text = 'Weight steady: on track, no change needed.'; r.pill = 'good'; r.label = 'On track'; }
+  }
+  if (r.apply && state.goals && state.goals.lastAdjustWeek === tw) { r.text += ' Already adjusted this week; give it 7 days to show in your trend.'; r.apply = null; }
+  return r;
+}
+function renderProgress(){
+  if (!state.ready) return;
+  $('pw-weight-label').textContent = 'Weight (' + wUnit() + ')';
+  $('progress-weight-chart').innerHTML = buildWeightChart();
+  $('progress-road').innerHTML = buildRoadHtml();
+  $('progress-mini-charts').innerHTML = [{f:'waistCm', l:'Waist (cm)'}, {f:'bodyFatPct', l:'Body fat %'}, {f:'skeletalMusclePct', l:'Skeletal muscle %'}].map(function(m){
+    var ch = buildMiniChart(m.f); return ch ? '<div class="card mini-chart-card"><h3>' + m.l + '</h3>' + ch + '</div>' : ''; }).join('');
+  var today = todayStr(), tw = startOfWeek(today), thisD = datesInRange(tw, weekIdx(today) + 1), lastD = datesInRange(addDays(tw, -7), 7);
+  var foodD = thisD.filter(function(d){ return d !== today; }); if (!foodD.length) foodD = thisD;
+  var wT = avgWeighinField(thisD, 'weightKg'), wL = avgWeighinField(lastD, 'weightKg'), zT = avgWeighinField(thisD, 'waistCm'), zL = avgWeighinField(lastD, 'waistCm');
+  var cal = avgFoodField(foodD, 'calories'), pr = avgFoodField(foodD, 'protein');
+  $('progress-weekly-summary').innerHTML = '<div class="week-summary-grid">' +
+    '<div class="week-stat"><div class="num">' + (wT != null ? wDisp(wT).toFixed(1) + wUnit() : '—') + fmtDelta(wT != null && wL != null ? wDisp(wT) - wDisp(wL) : null, wUnit()) + '</div><div class="label">avg weight</div></div>' +
+    '<div class="week-stat"><div class="num">' + (zT != null ? zT.toFixed(1) + 'cm' : '—') + fmtDelta(zT != null && zL != null ? zT - zL : null, 'cm') + '</div><div class="label">waist</div></div>' +
+    '<div class="week-stat"><div class="num">' + (cal != null ? Math.round(cal) : '—') + '</div><div class="label">avg kcal/day</div></div>' +
+    '<div class="week-stat"><div class="num">' + (pr != null ? Math.round(pr) + 'g' : '—') + '</div><div class="label">avg protein/day</div></div>' +
+    '<div class="week-stat"><div class="num">' + thisD.filter(function(d){ return state.weighins[d]; }).length + ' / 7</div><div class="label">days weighed in</div></div>' +
+    '<div class="week-stat"><div class="num">' + distinctDates(sessionsIn(tw, today)) + '</div><div class="label">sessions done</div></div></div>';
+  var v = buildVerdict();
+  $('progress-verdict').innerHTML = '<div class="verdict-box"><span class="pill ' + v.pill + '">' + v.label + '</span><div class="vtext">' + v.text +
+    (v.apply ? '<div style="margin-top:10px"><button type="button" class="btn primary" id="apply-weekly-adjust" data-delta="' + v.apply + '">Apply: ' + (v.apply > 0 ? '+' : '') + v.apply + ' kcal</button></div>' : '') + '</div></div>';
+}
+$('pw-date').value = todayStr();
+$('pw-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  var d = $('pw-date').value || todayStr(), w = num($('pw-weight').value); if (!w) return;
+  var data = Object.assign({}, state.weighins[d] || {}, { date: d, weightKg: +wToKg(w).toFixed(2), loggedAt: new Date().toISOString() });
+  [['pw-bodyfat','bodyFatPct'],['pw-visceral','visceralFat'],['pw-muscle','skeletalMusclePct'],['pw-waist','waistCm'],['pw-sleep','sleepHours'],['pw-steps','steps']].forEach(function(p){ if ($(p[0]).value) data[p[1]] = num($(p[0]).value); });
+  if ($('pw-note').value.trim()) data.note = $('pw-note').value.trim();
+  DB.collection('weighins').doc(d).set(data);
+  ['pw-weight','pw-bodyfat','pw-visceral','pw-muscle','pw-waist','pw-sleep','pw-steps','pw-note'].forEach(function(i){ $(i).value = ''; });
+  $('pw-date').value = todayStr(); showToast('Weigh-in saved.');
+});
+
+// ---------- GOALS ----------
+var formUnits = 'kg';
+['g-name','g-type','g-units','g-current-weight','g-target-weight','g-height','g-height-unit','g-age','g-sex','g-calories','g-protein','g-carbs','g-fat','g-weekly-exercise','g-notes','g-eatback'].forEach(function(id){
+  $(id).addEventListener('input', function(){ state.goalsFormTouched = true; });
+});
+['g-type','g-current-weight','g-height','g-height-unit','g-age','g-sex'].forEach(function(id){ $(id).addEventListener('input', renderSuggestion); });
+$('g-units').addEventListener('change', function(){
+  var to = this.value; if (to === formUnits) return;
+  ['g-current-weight','g-target-weight'].forEach(function(id){ var v = num($(id).value); if (v) $(id).value = (to === 'lb' ? v * 2.20462 : v / 2.20462).toFixed(1); });
+  formUnits = to; $('g-cw-label').textContent = 'Current weight (' + to + ')'; $('g-tw-label').textContent = 'Target weight (' + to + ')'; renderSuggestion();
+});
+function formKg(id){ var v = num($(id).value); return formUnits === 'lb' ? v / 2.20462 : v; }
+function calcSuggestions(){
+  var wkg = formKg('g-current-weight'), h = num($('g-height').value), age = num($('g-age').value);
+  if (!wkg || !h || !age) return null;
+  var hcm = $('g-height-unit').value === 'in' ? h * 2.54 : h, sex = $('g-sex').value, type = $('g-type').value;
+  var bmr = sex === 'female' ? 10 * wkg + 6.25 * hcm - 5 * age - 161 : 10 * wkg + 6.25 * hcm - 5 * age + 5;
+  var days = state.plan ? DAY_KEYS.filter(function(k){ return (state.plan[k] || []).length; }).length : null;
+  var mult = days == null ? 1.375 : days <= 1 ? 1.2 : days <= 3 ? 1.375 : days <= 5 ? 1.55 : 1.725, maint = bmr * mult;
+  var cal = maint + ({lose:-500, maintain:0, recomp:175, gain:250, fitness:0}[type] || 0), prot = wkg * (type === 'maintain' || type === 'fitness' ? 1.8 : 2.2), fat = cal * 0.25 / 9;
+  return { maint: maint, cal: cal, prot: prot, fat: fat, carbs: (cal - prot * 4 - fat * 9) / 4, days: days };
+}
+function renderSuggestion(){
+  var s = calcSuggestions(), box = $('suggest-box');
+  if (!s) { box.innerHTML = '<div class="hint" style="margin:0">Fill in weight, height and age for a calculated daily target.</div>'; return; }
+  box.innerHTML = '<div class="suggest-row"><span>Estimated maintenance</span><b>' + Math.round(s.maint) + ' kcal</b></div><div class="suggest-row"><span>Suggested target</span><b>' + Math.round(s.cal) + ' kcal</b></div>' +
+    '<div class="suggest-row"><span>Protein / fat / carbs</span><b>' + Math.round(s.prot) + 'g / ' + Math.round(s.fat) + 'g / ' + Math.round(s.carbs) + 'g</b></div>' +
+    '<div class="hint" style="margin:6px 0 10px">Based on ' + (s.days == null ? 'an assumed activity level' : s.days + ' training days a week') + '. Re-check every few weeks.</div><button type="button" class="btn primary block" id="apply-suggested">Use these numbers</button>';
+  $('apply-suggested').addEventListener('click', function(){ $('g-calories').value = Math.round(s.cal); $('g-protein').value = Math.round(s.prot); $('g-fat').value = Math.round(s.fat); $('g-carbs').value = Math.round(s.carbs); state.goalsFormTouched = true; });
+}
+function populateGoalsForm(g){
+  formUnits = g.units || 'kg';
+  var d = function(kg){ return kg ? (formUnits === 'lb' ? kg * 2.20462 : kg).toFixed(1).replace(/\.0$/, '') : ''; };
+  $('g-name').value = g.name || ''; $('g-type').value = g.goalType || 'maintain'; $('g-units').value = formUnits;
+  $('g-cw-label').textContent = 'Current weight (' + formUnits + ')'; $('g-tw-label').textContent = 'Target weight (' + formUnits + ')';
+  $('g-current-weight').value = d(num(g.currentWeight)); $('g-target-weight').value = d(num(g.targetWeight));
+  $('g-height').value = g.height || ''; $('g-height-unit').value = g.heightUnit || 'cm'; $('g-age').value = g.age || ''; $('g-sex').value = g.sex || 'male';
+  $('g-calories').value = g.targetCalories || ''; $('g-protein').value = g.targetProtein || ''; $('g-carbs').value = g.targetCarbs || ''; $('g-fat').value = g.targetFat || '';
+  $('g-weekly-exercise').value = g.weeklyExerciseGoal || ''; $('g-notes').value = g.notes || ''; $('g-eatback').value = String(num(g.eatBack));
+  renderSuggestion();
+}
+$('goals-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  var keep = function(id, old){ var v = formKg(id); return old && Math.abs(v - num(old)) < 0.06 ? num(old) : +v.toFixed(2); };
+  var cur = keep('g-current-weight', state.goals && state.goals.currentWeight);
+  DB.doc('goals/current').set({
+    name: $('g-name').value.trim(), goalType: $('g-type').value, units: formUnits, currentWeight: cur, targetWeight: keep('g-target-weight', state.goals && state.goals.targetWeight),
+    startWeight: (state.goals && num(state.goals.startWeight)) || cur, lastAdjustWeek: (state.goals && state.goals.lastAdjustWeek) || '',
+    height: num($('g-height').value), heightUnit: $('g-height-unit').value, age: num($('g-age').value), sex: $('g-sex').value,
+    targetCalories: num($('g-calories').value), targetProtein: num($('g-protein').value), targetCarbs: num($('g-carbs').value), targetFat: num($('g-fat').value),
+    weeklyExerciseGoal: num($('g-weekly-exercise').value), eatBack: num($('g-eatback').value), notes: $('g-notes').value.trim(), updatedAt: new Date().toISOString()
+  });
+  state.goalsFormTouched = false; showToast('Goals saved.');
+});
+
+// ---------- away / holidays ----------
+var awayCard = document.createElement('div'); awayCard.className = 'card'; awayCard.id = 'away-card';
+$('view-goals').insertBefore(awayCard, $('account-card'));
+function renderAway(){
+  var list = Object.keys(state.away).map(function(id){ return Object.assign({ id: id }, state.away[id]); }).sort(function(a, b){ return a.from < b.from ? -1 : 1; })
+    .filter(function(a){ return a.to >= addDays(todayStr(), -30); });
+  awayCard.innerHTML = '<h2>Away &amp; holidays</h2><p class="subhead">Pauses your automatic meals and routine sessions for these dates.</p>' +
+    (list.length ? list.map(function(a){ return '<div class="acct-row"><div>' + escapeHtml(a.label || 'Away') + '<small>' + shortDate(a.from) + ' – ' + shortDate(a.to) + '</small></div><button type="button" class="btn danger" data-del-away="' + escapeHtml(a.id) + '">Remove</button></div>'; }).join('') : '') +
+    '<div class="row2 field" style="margin-top:10px"><div><label for="away-from">From</label><input type="date" id="away-from" value="' + todayStr() + '"></div><div><label for="away-to">To</label><input type="date" id="away-to" value="' + addDays(todayStr(), 6) + '"></div></div>' +
+    '<div class="field"><label for="away-label">Label</label><input type="text" id="away-label" placeholder="e.g. Holiday in Spain"></div><button type="button" class="btn block" id="away-add">Add away dates</button>';
+}
+awayCard.addEventListener('click', function(e){
+  if (e.target.closest('#away-add')) {
+    var f = $('away-from').value, t = $('away-to').value; if (!f || !t || t < f) { showToast('Choose a start and end date.'); return; }
+    DB.collection('away').add({ from: f, to: t, label: $('away-label').value.trim() }); showToast('Away dates added. Automatic meals and sessions are paused.'); return;
+  }
+  var d = e.target.closest('[data-del-away]'); if (d) DB.collection('away').doc(d.dataset.delAway).delete();
+});
+
+// ---------- account ----------
+function shareOrDownload(name, text, type){
+  var file; try { file = new File([text], name, { type: type }); } catch (e) {}
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: name }).catch(function(){});
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+$('backup-btn').addEventListener('click', function(){ shareOrDownload('momentum-backup-' + todayStr() + '.json', JSON.stringify(Store.exportAll()), 'application/json'); });
+$('import-btn').addEventListener('click', function(){ $('import-file').click(); });
+$('import-file').addEventListener('change', function(){
+  var f = this.files && this.files[0]; if (!f) return; var input = this;
+  f.text().then(function(t){ return Store.importAll(JSON.parse(t)); }).then(function(n){ showToast('Imported ' + n + ' items. Welcome back!'); goToTab('today'); })
+    .catch(function(err){ showToast(err && err.message ? err.message : 'Couldn’t read that file.'); }).then(function(){ input.value = ''; });
+});
+$('sync-now').addEventListener('click', function(){ Store.pull().then(function(){ showToast(Store.status === 'synced' ? 'Up to date.' : (Store.statusMsg || 'Sync attempted.')); }); });
+$('signout-btn').addEventListener('click', function(){ Store.client.auth.signOut().then(function(){ location.reload(); }); });
+$('reset-config-btn').addEventListener('click', function(){
+  if (Cfg.get() && Cfg.get().fromFile) { showToast('These settings are in config.js on GitHub; edit them there.'); return; }
+  var b = this; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to confirm'; return; }
+  Cfg.clear(); Store.client.auth.signOut().then(function(){ location.reload(); });
+});
+$('sync-pill').addEventListener('click', function(){ goToTab('goals'); setTimeout(function(){ $('account-card').scrollIntoView({ behavior: 'smooth' }); }, 50); });
+var lastStatus = '';
+Store.onStatus(function(s, msg){
+  var t = { synced: 'Saved', syncing: 'Syncing', offline: 'Offline', error: 'Sync issue', idle: 'Saved' }[s] || 'Saved';
+  $('sync-pill').className = 'sync ' + s; $('sync-text').textContent = t;
+  $('acct-sync').textContent = s === 'synced' ? 'Everything saved to the cloud.' : s === 'syncing' ? 'Syncing…' : s === 'offline' ? 'Offline. ' + (msg || 'Changes will sync later.') : s === 'error' ? msg : '—';
+  if (s === 'error' && lastStatus !== 'error') showToast(msg || 'Couldn’t save to the cloud. Your entries are safe on this phone; tap Sync now later.');
+  lastStatus = s;
+});
+
+// ---------- food search hookup ----------
+if (window.FoodSearch) window.FoodSearch.init({
+  getDate: function(){ return state.foodDate; }, getMeal: defaultMeal, toast: showToast,
+  onAdd: function(entry, fav){
+    DB.collection('food').add(entry).then(function(r){ showToast(entry.description + ' added.', function(){ DB.collection('food').doc(r.id).delete(); }); });
+    if (fav) saveFavourite({ name: entry.description, servingLabel: entry.servingLabel, calories: entry.calories, protein: entry.protein, carbs: entry.carbs, fat: entry.fat });
+    state.foodDate = entry.date; renderFood();
+  }
+});
+
+// ---------- render all ----------
+function renderAll(){
+  if (!state.ready) { renderToday(); return; }
+  renderToday(); renderFood(); renderExercise(); renderPlan(); renderProgress(); renderQuickAdd(); renderFoodSuggestions(); renderSavedMeals(); renderAway();
+}
+var renderTimer = null;
+function scheduleRender(){ clearTimeout(renderTimer); renderTimer = setTimeout(renderAll, 30); }
+
+function attach(){
+  state.db = DB;
+  DB.doc('goals/current').onSnapshot(function(s){ state.goals = s.exists ? s.data() : null; if (state.goals && !state.goalsFormTouched) populateGoalsForm(state.goals); scheduleRender(); });
+  DB.doc('plan/weekly').onSnapshot(function(s){ state.plan = s.exists ? s.data() : null; scheduleRender(); });
+  DB.collection('food').orderBy('date', 'desc').onSnapshot(function(s){ state.food = s.docs.map(function(d){ return Object.assign(d.data(), { id: d.id }); }); scheduleRender(); });
+  DB.collection('exercise').orderBy('date', 'desc').onSnapshot(function(s){ state.exercise = s.docs.map(function(d){ return Object.assign(d.data(), { id: d.id }); }); scheduleRender(); });
+  function mapCol(name, key){ DB.collection(name).onSnapshot(function(s){ var m = {}; s.docs.forEach(function(d){ m[d.id] = d.data(); }); state[key] = m; scheduleRender(); }); }
+  mapCol('weighins', 'weighins'); mapCol('foods', 'foods'); mapCol('meals', 'meals'); mapCol('skips', 'skips'); mapCol('away', 'away');
+  state.ready = true; scheduleRender();
+}
+
+// ---------- sign-in gate ----------
+var authMode = 'signin';
+function gate(view, msg){
+  $('gate').hidden = !view;
+  ['setup','auth','error'].forEach(function(v){ $('gate-' + v).hidden = v !== view; });
+  if (view === 'error') $('gate-error-msg').textContent = msg || '';
+}
+function setAuthMode(m){
+  authMode = m;
+  $('auth-submit').textContent = m === 'signup' ? 'Create account' : m === 'newpass' ? 'Set new password' : 'Sign in';
+  $('auth-switch').textContent = m === 'signup' ? 'Already have an account? Sign in' : 'New here? Create an account';
+  $('auth-switch').hidden = m === 'newpass'; $('auth-forgot').hidden = m !== 'signin';
+  $('auth-email').closest('.field').hidden = m === 'newpass';
+  $('auth-pass').setAttribute('autocomplete', m === 'signin' ? 'current-password' : 'new-password');
+  $('auth-intro').textContent = m === 'signup' ? 'Create your account. Use any email and a password of 6+ characters.' : m === 'newpass' ? 'Choose a new password.' : 'Sign in to load your plan. Your data syncs to your own database.';
+  $('auth-msg').textContent = ''; $('auth-msg').className = 'msg';
+}
+function authMsg(t, ok){ $('auth-msg').textContent = t; $('auth-msg').className = 'msg ' + (ok ? 'ok' : 'err'); }
+$('auth-switch').addEventListener('click', function(){ setAuthMode(authMode === 'signup' ? 'signin' : 'signup'); });
+$('auth-forgot').addEventListener('click', function(){
+  var em = $('auth-email').value.trim(); if (!em) { authMsg('Type your email first, then tap Forgot password.'); return; }
+  Store.client.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname }).then(function(r){ authMsg(r.error ? r.error.message : 'Check your email for a reset link.', !r.error); });
+});
+$('auth-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  var em = $('auth-email').value.trim(), pw = $('auth-pass').value, a = Store.client.auth, btn = $('auth-submit'); btn.disabled = true;
+  var p = authMode === 'signup' ? a.signUp({ email: em, password: pw, options: { emailRedirectTo: location.origin + location.pathname } })
+    : authMode === 'newpass' ? a.updateUser({ password: pw }) : a.signInWithPassword({ email: em, password: pw });
+  p.then(function(r){
+    btn.disabled = false;
+    if (r.error) { authMsg(r.error.message === 'Invalid login credentials' ? 'Email or password not recognised.' : r.error.message); return; }
+    if (authMode === 'signup' && !r.data.session) { authMsg('Account created. Check your email and tap the confirmation link, then come back and sign in.', true); setAuthMode('signin'); return; }
+    if (authMode === 'newpass') showToast('Password updated.');
+    signedIn(r.data.user || (r.data.session && r.data.session.user));
+  }).catch(function(err){ btn.disabled = false; authMsg(navigator.onLine === false ? 'You’re offline. Connect to sign in for the first time.' : (err.message || 'Something went wrong.')); });
+});
+$('cfg-save').addEventListener('click', function(){
+  var url = $('cfg-url').value.trim(), key = $('cfg-key').value.trim();
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)\/?$/i.test(url)) { $('cfg-msg').textContent = 'That doesn’t look like a Supabase project URL (https://xxxx.supabase.co).'; $('cfg-msg').className = 'msg err'; return; }
+  if (key.length < 40) { $('cfg-msg').textContent = 'Paste the full anon public key; it’s very long.'; $('cfg-msg').className = 'msg err'; return; }
+  Cfg.save(url, key); start();
+});
+function signedIn(user){
+  if (!user) return;
+  Store.user = user; $('acct-email').textContent = user.email || '—';
+  gate(null); Store.loadCache();
+  if (!state.db) attach(); else { Store.emit(); }
+  Store.pull().then(scheduleRender);
+}
+function start(){
+  if (!window.supabase) { gate('error', 'Couldn’t load the sign-in library. Check your connection and reopen the app.'); return; }
+  if (!Cfg.get()) { gate('setup'); return; }
+  if (!Store.init()) { gate('setup'); return; }
+  Store.client.auth.onAuthStateChange(function(ev, session){
+    if (ev === 'PASSWORD_RECOVERY') { gate('auth'); setAuthMode('newpass'); }
+    else if (ev === 'SIGNED_OUT') { Store.user = null; gate('auth'); setAuthMode('signin'); }
+  });
+  Store.client.auth.getSession().then(function(r){
+    var s = r && r.data && r.data.session;
+    if (s && !/type=recovery/.test(location.hash)) signedIn(s.user); else if (!s) { gate('auth'); setAuthMode('signin'); }
+  }).catch(function(){ gate('auth'); setAuthMode('signin'); });
+}
+
+// ---------- init ----------
+$('food-date').value = todayStr(); $('ex-date').value = todayStr(); $('ex-duration').value = DEFAULT_SESSION_MIN; $('food-meal').value = defaultMeal();
+renderToday(); renderSuggestion(); renderExSetsRows(); renderAway();
+setInterval(function(){ if (state.ready && document.visibilityState === 'visible') renderToday(); }, 60000);
+start();
+})();
