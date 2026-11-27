@@ -1027,7 +1027,6 @@ $('import-file').addEventListener('change', function(){
 $('sync-now').addEventListener('click', function(){ Store.pull().then(function(){ showToast(Store.status === 'synced' ? 'Up to date.' : (Store.statusMsg || 'Sync attempted.')); }); });
 $('signout-btn').addEventListener('click', function(){ Store.client.auth.signOut().then(function(){ location.reload(); }); });
 $('reset-config-btn').addEventListener('click', function(){
-  if (Cfg.get() && Cfg.get().fromFile) { showToast('These settings are in config.js on GitHub; edit them there.'); return; }
   var b = this; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to confirm'; return; }
   Cfg.clear(); Store.client.auth.signOut().then(function(){ location.reload(); });
 });
@@ -1100,17 +1099,19 @@ $('auth-form').addEventListener('submit', function(e){
     : authMode === 'newpass' ? a.updateUser({ password: pw }) : a.signInWithPassword({ email: em, password: pw });
   p.then(function(r){
     btn.disabled = false;
-    if (r.error) { authMsg(r.error.message === 'Invalid login credentials' ? 'Email or password not recognised.' : r.error.message); return; }
+    if (r.error) { var bad = /api key|apikey|jwt/i.test(r.error.message);
+      authMsg(r.error.message === 'Invalid login credentials' ? 'Email or password not recognised.' : bad ? 'The database key isn’t right. Tap “Database settings” below and paste the anon key again.' : r.error.message); return; }
     if (authMode === 'signup' && !r.data.session) { authMsg('Account created. Check your email and tap the confirmation link, then come back and sign in.', true); setAuthMode('signin'); return; }
     if (authMode === 'newpass') showToast('Password updated.');
     signedIn(r.data.user || (r.data.session && r.data.session.user));
   }).catch(function(err){ btn.disabled = false; authMsg(navigator.onLine === false ? 'You’re offline. Connect to sign in for the first time.' : (err.message || 'Something went wrong.')); });
 });
+$('auth-dbsettings').addEventListener('click', function(){ var c = Cfg.get() || {}; $('cfg-url').value = c.url || ''; $('cfg-key').value = ''; gate('setup'); });
 $('cfg-save').addEventListener('click', function(){
   var url = $('cfg-url').value.trim(), key = $('cfg-key').value.trim();
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)\/?$/i.test(url)) { $('cfg-msg').textContent = 'That doesn’t look like a Supabase project URL (https://xxxx.supabase.co).'; $('cfg-msg').className = 'msg err'; return; }
   if (key.length < 40) { $('cfg-msg').textContent = 'Paste the full anon public key; it’s very long.'; $('cfg-msg').className = 'msg err'; return; }
-  Cfg.save(url, key); start();
+  Cfg.save(url, key); location.reload();
 });
 function signedIn(user){
   if (!user) return;

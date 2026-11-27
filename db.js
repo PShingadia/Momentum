@@ -14,10 +14,11 @@ function rid(){ var s = '', c = 'abcdefghijklmnopqrstuvwxyz0123456789'; for (var
 function clone(o){ return JSON.parse(JSON.stringify(o)); }
 
 function getConfig(){
+  var saved = readJSON(CFG_KEY, null);
+  if (saved && saved.url && saved.key) return saved; // typed-in settings win, so a wrong config.js can be corrected on the phone
   var file = window.MOMENTUM_CONFIG || {};
   if (file.supabaseUrl && file.supabaseAnonKey) return { url: file.supabaseUrl, key: file.supabaseAnonKey, fromFile: true };
-  var saved = readJSON(CFG_KEY, null);
-  return saved && saved.url && saved.key ? saved : null;
+  return null;
 }
 
 var Store = {

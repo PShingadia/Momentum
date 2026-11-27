@@ -1,7 +1,5 @@
-/* Optional: paste your Supabase details here so you never have to type them on a new phone.
-   Leave them empty and the app will ask for them once, on first launch.
-   The "anon public" key is safe to publish: your data is protected by sign-in and row security. */
+/* Your Supabase project. The anon key is designed to be public: your data is protected by sign-in and row security. */
 window.MOMENTUM_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: ''
+  supabaseUrl: 'https://ueugtaozmvxwjhdffkib.supabase.co',
+  supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVldWd0YW96bXZ4d2poZGZma2liIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MDEwMzEsImV4cCI6MjExMTM3NzAzMX0.aUukdDhqUoJGmU4dtoZphrQ5N_hLP37dCBpcaB8jQCA'
 };
