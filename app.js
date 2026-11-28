@@ -1367,19 +1367,20 @@ function speakable(t){
   return String(t || '').replace(/\*\*/g, '').replace(/^[-•*]\s+/gm, '').replace(/(\d)\s?kcal/g, '$1 calories').replace(/(\d)\s?g\b/g, '$1 grams')
     .replace(/(\d)\s?kg\b/g, '$1 kilos').replace(/(\d)\s?cm\b/g, '$1 centimetres').replace(/(\d)\s?in\b/g, '$1 inches').replace(/→/g, ' to ').replace(/~/g, 'about ').replace(/\n+/g, '. ');
 }
-function stopSpeaking(){ if (speechOk()) speechSynthesis.cancel(); SPEAK.ref = null; refreshSpeakButtons(); }
+function stopSpeaking(){ SPEAK.ref = null; SPEAK.token = (SPEAK.token || 0) + 1; if (speechOk()) { try { speechSynthesis.cancel(); } catch (e) {} } refreshSpeakButtons(); }
 function speak(text, ref, done){
   if (!speechOk()) { showToast('Reading aloud isn’t available on this device.'); return; }
-  speechSynthesis.cancel();
+  SPEAK.token = (SPEAK.token || 0) + 1; var token = SPEAK.token; try { speechSynthesis.cancel(); } catch (e) {}
   var u = new SpeechSynthesisUtterance(speakable(text)), v = pickVoice();
   if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
   u.rate = 1.0;
-  u.onend = u.onerror = function(){ if (SPEAK.ref === ref) { SPEAK.ref = null; refreshSpeakButtons(); if (done) done(); } };
+  var finished = false;
+  u.onend = u.onerror = function(){ if (finished || token !== SPEAK.token) return; finished = true; SPEAK.ref = null; refreshSpeakButtons(); if (done) setTimeout(done, 250); };
   SPEAK.ref = ref; refreshSpeakButtons(); speechSynthesis.speak(u);
 }
 function unlockSpeech(force){ // iPhone only lets a page speak after a tap: start a silent line during the tap
   if ((!force && !coachSpeakOn() && !CONV.on) || !speechOk()) return;
-  try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
+  try { if (!speechSynthesis.speaking && !speechSynthesis.pending) { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {}
 }
 function speakBtn(ref){ var on = SPEAK.ref === ref;
   return '<button type="button" class="speak-btn' + (on ? ' on' : '') + '" data-coach-speak="' + ref + '" aria-label="' + (on ? 'Stop reading' : 'Read aloud') + '">' + (on ? '■ Stop' : '🔊 Listen') + '</button>'; }
@@ -1402,27 +1403,33 @@ function startConversation(){
   if (!R) { showToast('Talking isn’t supported here. Tap the message box and use the 🎤 on your keyboard instead.'); return; }
   CONV.on = true; unlockSpeech(true); openCoach(); listen();
 }
-function endConversation(){ CONV.on = false; if (CONV.rec) { try { CONV.rec.abort(); } catch (e) {} } CONV.listening = false; stopSpeaking(); setConvStatus(''); }
+function endConversation(){ CONV.on = false; stopListening(); stopSpeaking(); setConvStatus(''); }
+function stopListening(){ var r = CONV.rec; CONV.rec = null; CONV.listening = false; clearTimeout(CONV.watch); if (r) { r.onresult = r.onerror = r.onend = null; try { r.abort(); } catch (e) {} } }
 function listen(){
-  var R = recCtor(); if (!R || !CONV.on || COACH.busy) return;
-  stopSpeaking();
+  var R = recCtor(); if (!R || !CONV.on || COACH.busy || CONV.listening) return;
+  if ((CONV.fails || 0) >= 2) { setConvStatus('Use the 🎤 on your keyboard to speak, then Send. Replies are read aloud.'); return; }
+  stopSpeaking(); stopListening();
   var rec = new R(); CONV.rec = rec; CONV.heard = ''; CONV.listening = true;
+  // if the phone never reports back (seen in home-screen apps), give up after 12 s so nothing hangs
+  CONV.watch = setTimeout(function(){ if (CONV.rec !== rec) return; var said = (CONV.heard || '').trim(); stopListening();
+    if (said && CONV.on) { if ($('coach-input')) $('coach-input').value = ''; setConvStatus('Thinking…'); sendToCoach('chat', said); }
+    else { CONV.fails = (CONV.fails || 0) + 1; setConvStatus(CONV.fails >= 2 ? 'Voice input isn’t working here. Use the 🎤 on your keyboard instead; replies will still be read aloud.' : 'Didn’t catch that. Tap 🎙 Reply to try again.'); } }, 12000);
   rec.lang = 'en-GB'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-  rec.onresult = function(ev){ var t = ''; for (var i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; CONV.heard = t; if ($('coach-input')) $('coach-input').value = t; setConvStatus('Listening… “' + t + '”'); };
+  rec.onresult = function(ev){ if (CONV.rec !== rec) return; var t = ''; for (var i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; CONV.heard = t; if ($('coach-input')) $('coach-input').value = t; setConvStatus('Listening… “' + t + '”'); };
   rec.onerror = function(ev){
-    CONV.listening = false;
+    if (CONV.rec !== rec) return; CONV.listening = false; clearTimeout(CONV.watch);
     if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { endConversation(); showToast('Allow the microphone and Speech Recognition for Safari in iPhone Settings, then try again.'); }
     else if (ev.error === 'no-speech') setConvStatus('Didn’t hear anything. Tap 🎙 Reply to speak.');
   };
   rec.onend = function(){
-    CONV.listening = false; var said = (CONV.heard || '').trim();
+    if (CONV.rec !== rec) return; CONV.rec = null; CONV.listening = false; clearTimeout(CONV.watch); var said = (CONV.heard || '').trim(); if (said) CONV.fails = 0;
     if (!CONV.on) return;
     if (/^(stop|end|goodbye|bye|that's all|thats all|thank you that's all)\.?$/i.test(said)) { endConversation(); showToast('Conversation ended.'); return; }
     if (said) { if ($('coach-input')) $('coach-input').value = ''; setConvStatus('Thinking…'); sendToCoach('chat', said); }
     else if (!CONV.status || /^Listening/.test(CONV.status)) setConvStatus('Tap 🎙 Reply to speak.');
   };
-  try { rec.start(); setConvStatus('Listening… speak now'); }
-  catch (e) { CONV.listening = false; setConvStatus('Tap 🎙 Reply to speak.'); }
+  setConvStatus('Listening… speak now');
+  setTimeout(function(){ if (CONV.rec !== rec) return; try { rec.start(); } catch (e) { stopListening(); setConvStatus('Tap 🎙 Reply to speak.'); } }, 0);
 }
 function afterCoachReply(text, ref){
   if (CONV.on) { setConvStatus('Speaking… (tap ■ End to finish)'); speak(text, ref, function(){ if (CONV.on) { setConvStatus(''); listen(); } }); }
@@ -1430,7 +1437,7 @@ function afterCoachReply(text, ref){
 }
 document.addEventListener('click', function(e){
   if (e.target.closest('#coach-talk')) { if (CONV.on) endConversation(); else startConversation(); return; }
-  if (e.target.closest('#conv-reply')) { if (!CONV.on) { CONV.on = true; unlockSpeech(true); } listen(); return; }
+  if (e.target.closest('#conv-reply')) { if (!CONV.on) { CONV.on = true; unlockSpeech(true); } CONV.fails = Math.min(CONV.fails || 0, 1); stopListening(); listen(); return; }
   if (e.target.closest('[data-coach-talk]')) { startConversation(); }
 });
 
