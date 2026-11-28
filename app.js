@@ -1354,7 +1354,7 @@ function coachUsageText(){
 }
 function buildCoachCardHtml(){
   if (!state.goals) return '';
-  var ci = coachDoc('checkin'), today = todayStr(), has = ci && ci.date === today;
+  var ci = coachDoc('checkin'), today = todayStr(), has = ci && ci.date === today && ci.text && !/^Sorry, I couldn/.test(ci.text);
   var html = '<div class="card coach-card"><div class="card-head"><h2>Your coach</h2><span class="ai-badge">AI</span></div>';
   if (has) html += '<div class="cb-text">' + coachFormat(ci.text) + '</div>' + actionsHtml(ci.actions, ci.applied, 'c');
   else if (COACH.busy === 'checkin') html += '<div class="loading-note" style="text-align:left">Your coach is looking at your week…</div>';
@@ -1403,6 +1403,7 @@ function sendToCoach(mode, text, image){
 function getCheckin(){
   if (COACH.busy) return; COACH.busy = 'checkin'; renderToday();
   coachCall({ mode: 'checkin' }).then(function(r){
+    if (!r || !r.text || !r.text.trim()) return;
     DB.doc('coach/checkin').set({ date: todayStr(), text: r.text, actions: r.actions || [], applied: [], at: new Date().toISOString() });
   }).catch(function(){}).then(function(){ COACH.busy = false; renderToday(); });
 }
