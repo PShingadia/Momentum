@@ -754,6 +754,7 @@ $('paste-preview').addEventListener('click', function(e){
 
 // ---------- EXERCISE ----------
 function renderExercise(){
+  try { fillActivityList(); updateCalEstimate(); } catch (e) {}
   var today = todayStr(), thisWeek = startOfWeek(today), ws = state.exWeekStart || thisWeek, we = addDays(ws, 6);
   $('ex-week-label').textContent = ws === thisWeek ? 'This week' : ws === addDays(thisWeek, -7) ? 'Last week' : ws === addDays(thisWeek, 7) ? 'Next week' : 'Week of ' + parseDateStr(ws).toLocaleDateString('en-GB', {day:'numeric', month:'short'});
   var items = sessionsIn(ws, we).sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
@@ -812,7 +813,7 @@ $('ex-sets-rows').addEventListener('input', function(e){ var t = e.target.closes
 $('ex-sets-rows').addEventListener('click', function(e){ var r = e.target.closest('[data-es-remove]'); if (r) { state.exSetsRows.splice(+r.dataset.esRemove, 1); renderExSetsRows(); } });
 $('ex-add-set').addEventListener('click', function(){ state.exSetsRows.push({}); renderExSetsRows(); });
 $('ex-repeat-last').addEventListener('click', function(){
-  var tv = $('ex-type').value.trim().toLowerCase(); if (!tv) { showToast('Enter an activity name first.'); return; }
+  var tv = $('ex-type').value.trim().toLowerCase(); if (!tv) { showToast('Choose an activity first.'); return; }
   var m = state.exercise.filter(function(x){ return (x.type || '').trim().toLowerCase() === tv && x.sets && x.sets.length && x.id !== state.editingExerciseId; }).sort(function(a, b){ return a.date < b.date ? 1 : -1; });
   if (!m.length) { showToast('No previous session with sets found for “' + $('ex-type').value + '”.'); return; }
   state.exSetsRows = m[0].sets.map(function(s){ return { exercise: s.exercise, weightKg: s.weightKg, reps: s.reps }; }); renderExSetsRows();
@@ -821,15 +822,67 @@ function startEditExercise(id){
   var x = sessionById(id); if (!x) return;
   state.editingExerciseId = x.virtual ? null : id; state.editingVirtual = x.virtual ? { date: x.date, key: x.key, type: x.type } : null;
   $('ex-date').value = x.date; $('ex-type').value = x.type; $('ex-duration').value = x.durationMin || ''; $('ex-intensity').value = x.intensity || 'moderate';
-  $('ex-cal').value = x.caloriesBurned || ''; $('ex-notes').value = x.notes && x.notes !== 'From routine' ? x.notes : '';
+  syncTypeSelect(x.type); $('ex-cal').value = x.caloriesBurned || ''; exCalAuto = !x.caloriesBurned; $('ex-notes').value = x.notes && x.notes !== 'From routine' ? x.notes : '';
   state.exSetsRows = (x.sets || []).map(function(s){ return { exercise: s.exercise, weightKg: s.weightKg, reps: s.reps }; }); renderExSetsRows();
   $('ex-edit-note').hidden = false; document.querySelector('#exercise-form button[type=submit]').textContent = 'Save changes'; $('ex-form-title').textContent = 'Edit session';
   $('exercise-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+// ---- calories burned: estimated from activity, minutes, intensity and your weight (MET × kg × hours) ----
+var METS = [
+  [/run|jog|parkrun/i, [7, 9.8, 11.5]], [/cycl|bike|ride|spin|peloton/i, [5.8, 8, 10]], [/swim/i, [6, 8, 10]],
+  [/hike|walk|ramble|trek/i, [3, 4.3, 6]], [/yoga|stretch|pilates|mobility/i, [2.5, 3, 4]], [/row/i, [4.8, 7, 8.5]],
+  [/football|tennis|squash|badminton|netball|rugby|hockey|basketball|padel/i, [5, 7, 8]], [/hiit|circuit|crossfit|bootcamp/i, [6, 8, 10]],
+  [/back|arm|leg|chest|shoulder|strength|gym|weight|lift|full body|upper|lower|core|abs|push|pull/i, [3.5, 5, 6]]
+];
+var exCalAuto = true;
+function estimateBurn(type, minutes, intensity){
+  var t = String(type || '').trim(); if (!t || !(minutes > 0)) return null;
+  var row = null; for (var i = 0; i < METS.length; i++) if (METS[i][0].test(t)) { row = METS[i][1]; break; }
+  var met = (row || [3.5, 5, 7])[{ light: 0, moderate: 1, intense: 2 }[intensity] || 1];
+  var kg = currentWeight() || num(state.goals && state.goals.currentWeight) || 75;
+  return { kcal: Math.round(met * kg * minutes / 60 / 5) * 5, kg: kg, guessed: !row };
+}
+function updateCalEstimate(){
+  var e = estimateBurn($('ex-type').value, num($('ex-duration').value), $('ex-intensity').value), hint = $('ex-cal-hint');
+  if (!e) { if (exCalAuto) $('ex-cal').value = ''; hint.textContent = 'Calories fill in automatically once you enter the activity and minutes.'; return; }
+  if (exCalAuto) $('ex-cal').value = e.kcal;
+  var h = exCalAuto
+    ? 'Calculated: ' + e.kcal + ' kcal for ' + escapeHtml(wTxt(e.kg)) + (e.guessed ? ' (general activity)' : '') + '. Or type your own number (e.g. from your watch).'
+    : 'Using your number. <button type="button" class="linkbtn" id="ex-use-est">Use calculated ' + e.kcal + ' kcal</button>';
+  if (hint.innerHTML !== h) hint.innerHTML = h;   // don't redraw under a finger mid-tap
+}
+['ex-type', 'ex-duration', 'ex-intensity'].forEach(function(id){ $(id).addEventListener('input', updateCalEstimate); $(id).addEventListener('change', updateCalEstimate); });
+$('ex-cal').addEventListener('input', function(){ exCalAuto = !$('ex-cal').value; updateCalEstimate(); });
+document.addEventListener('click', function(e){ if (e.target.closest('#ex-use-est')) { exCalAuto = true; updateCalEstimate(); } });
+// Activity dropdown: your routine sessions first, then common activities, then "Other…" to type your own
+var COMMON_ACTS = ['Walk', 'Hike', 'Run', 'Cycle Ride', 'Swim', 'Gym (weights)', 'Yoga', 'HIIT', 'Football', 'Tennis', 'Rowing'];
+function fillActivityList(){
+  var sel = $('ex-type-sel'), cur = $('ex-type').value, routine = {};
+  DAY_KEYS.forEach(function(k){ ((state.plan && state.plan[k]) || []).forEach(function(n){ routine[n] = 1; }); });
+  var r = Object.keys(routine), c = COMMON_ACTS.filter(function(n){ return !r.some(function(x){ return sameType(x, n); }); });
+  var opt = function(n){ return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + '</option>'; };
+  var html = '<option value="">Choose an activity…</option>' + (r.length ? '<optgroup label="Your routine">' + r.map(opt).join('') + '</optgroup>' : '') +
+    '<optgroup label="Other activities">' + c.map(opt).join('') + '</optgroup><option value="__other">Other… (type it)</option>';
+  if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
+  syncTypeSelect(cur);
+}
+function syncTypeSelect(v){
+  var sel = $('ex-type-sel'), inp = $('ex-type'); v = v == null ? inp.value : v;
+  var match = [].slice.call(sel.options).filter(function(o){ return o.value && o.value !== '__other' && o.value.toLowerCase() === String(v).trim().toLowerCase(); })[0];
+  if (!v) { sel.value = inp.hidden ? '' : '__other'; }
+  else if (match) { sel.value = match.value; inp.hidden = true; inp.value = match.value; }
+  else { sel.value = '__other'; inp.hidden = false; inp.value = v; }
+}
+$('ex-type-sel').addEventListener('change', function(){
+  var v = this.value, inp = $('ex-type');
+  if (v === '__other') { inp.hidden = false; inp.value = ''; inp.focus(); }
+  else { inp.hidden = true; inp.value = v; }
+  updateCalEstimate();
+});
 function cancelEditExercise(){
   state.editingExerciseId = null; state.editingVirtual = null;
-  $('ex-type').value = ''; $('ex-duration').value = DEFAULT_SESSION_MIN; $('ex-cal').value = ''; $('ex-notes').value = ''; $('ex-date').value = todayStr();
-  state.exSetsRows = []; renderExSetsRows(); $('ex-edit-note').hidden = true; document.querySelector('#exercise-form button[type=submit]').textContent = 'Add session'; $('ex-form-title').textContent = 'Log a session';
+  $('ex-type').value = ''; $('ex-duration').value = DEFAULT_SESSION_MIN; $('ex-cal').value = ''; exCalAuto = true; $('ex-notes').value = ''; $('ex-date').value = todayStr();
+  $('ex-type').hidden = true; syncTypeSelect(''); state.exSetsRows = []; renderExSetsRows(); updateCalEstimate(); $('ex-edit-note').hidden = true; document.querySelector('#exercise-form button[type=submit]').textContent = 'Add session'; $('ex-form-title').textContent = 'Log a session';
 }
 $('ex-edit-cancel').addEventListener('click', cancelEditExercise);
 $('exercise-form').addEventListener('submit', function(e){
@@ -838,7 +891,7 @@ $('exercise-form').addEventListener('submit', function(e){
     caloriesBurned: num($('ex-cal').value), notes: $('ex-notes').value.trim(),
     sets: state.exSetsRows.filter(function(r){ return r.exercise && r.exercise.trim() && num(r.weightKg) > 0 && num(r.reps) > 0; }).map(function(r){ return { exercise: r.exercise.trim(), weightKg: num(r.weightKg), reps: num(r.reps) }; }),
     loggedAt: new Date().toISOString() };
-  if (!data.type) return;
+  if (!data.type) { showToast('Choose an activity first.'); return; }
   if (state.editingExerciseId) DB.collection('exercise').doc(state.editingExerciseId).set(data);
   else {
     var v = state.editingVirtual;

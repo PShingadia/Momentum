@@ -125,7 +125,7 @@
       <form id="exercise-form">
         <div class="row2 field">
           <div><label for="ex-date">Date</label><input type="date" id="ex-date" required></div>
-          <div><label for="ex-type">Activity</label><input type="text" id="ex-type" placeholder="e.g. Running" required></div>
+          <div><label for="ex-type-sel">Activity</label><select id="ex-type-sel"></select><input type="text" id="ex-type" placeholder="Type the activity" autocomplete="off" hidden style="margin-top:8px"></div>
         </div>
         <div class="row3 field">
           <div><label for="ex-duration">Minutes</label><input type="number" id="ex-duration" min="0" step="1" inputmode="numeric" required></div>
@@ -133,6 +133,7 @@
             <select id="ex-intensity"><option value="light">Light</option><option value="moderate" selected>Moderate</option><option value="intense">Intense</option></select></div>
           <div><label for="ex-cal">Calories</label><input type="number" id="ex-cal" min="0" step="1" placeholder="kcal" inputmode="numeric"></div>
         </div>
+        <p class="hint" id="ex-cal-hint" style="margin:-6px 0 14px"></p>
         <div class="field"><label for="ex-notes">Notes</label><input type="text" id="ex-notes" placeholder="optional"></div>
         <div class="sets-head"><label style="margin:0">Sets</label><button type="button" class="btn small" id="ex-repeat-last">Repeat last session</button></div>
         <div id="ex-sets-rows"></div>

@@ -373,3 +373,6 @@ nav.tabbar svg{width:20px;height:20px}
 .conv-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0 2px;border-top:1px solid var(--border)}
 .conv-bar .hint{flex:1;min-width:140px;margin:0}
 .btn.conv-talk.on{background:var(--accent);color:#0D0E11;border-color:transparent}
+
+.linkbtn{border:0;background:none;color:var(--accent);text-decoration:underline;font:600 13px var(--font-body);cursor:pointer;padding:2px 0}
+#ex-type-sel{width:100%}
