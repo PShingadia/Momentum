@@ -709,14 +709,37 @@ $('meal-builder-form').addEventListener('submit', function(e){
   $('meal-name').value = ''; state.mealBuilderRows = []; $('meal-builder-form').hidden = true; $('meal-builder-toggle').textContent = '+ New meal'; showToast(wasEdit ? 'Meal updated.' : 'Meal saved.');
 });
 var pasteParsed = [];
-$('paste-preview-btn').addEventListener('click', function(){
-  pasteParsed = []; var skipped = 0;
-  $('paste-text').value.split('\n').map(function(l){ return l.trim(); }).filter(Boolean).forEach(function(line){
-    var p = line.split('|').map(function(x){ return x.trim(); }); if (p.length < 3) { skipped++; return; }
-    var meal = p[0].toLowerCase(); if (MEALS.indexOf(meal) < 0) meal = 'snack';
-    if (!p[1] || !num(p[2])) { skipped++; return; }
-    pasteParsed.push({ meal: meal, description: p[1], calories: num(p[2]), protein: num(p[3]), carbs: num(p[4]), fat: num(p[5]) });
+// One food per line: meal | description | kcal | P | C | F.  Optional line "date: YYYY-MM-DD" sets the day.
+function parseFoodList(text){
+  var out = { items: [], skipped: 0, date: null };
+  String(text || '').split(/\r?\n/).map(function(l){ return l.trim().replace(/^[-*•]\s*/, ''); }).filter(Boolean).forEach(function(line){
+    var dm = line.match(/^date\s*[:=]\s*(\d{4}-\d{2}-\d{2})$/i); if (dm) { out.date = dm[1]; return; }
+    if (/^```/.test(line)) return;
+    var p = line.split('|').map(function(x){ return x.trim(); }); if (p.length < 3) { out.skipped++; return; }
+    var meal = p[0].toLowerCase().replace(/[^a-z]/g, ''); if (meal === 'pre') meal = 'preworkout'; if (meal === 'post') meal = 'postworkout'; if (meal === 'snacks') meal = 'snack';
+    if (MEALS.indexOf(meal) < 0) meal = 'snack';
+    if (!p[1] || !num(p[2])) { out.skipped++; return; }
+    out.items.push({ meal: meal, description: p[1], calories: num(p[2]), protein: num(p[3]), carbs: num(p[4]), fat: num(p[5]) });
   });
+  return out;
+}
+$('clip-add').addEventListener('click', function(){
+  function openPaste(msg){ showAddTab('quick'); var d = document.querySelector('#add-food-card details.more'); if (d) { d.open = true; $('paste-text').focus(); } showToast(msg); }
+  if (!navigator.clipboard || !navigator.clipboard.readText) { openPaste('Paste the list into the box below, then tap Preview.'); return; }
+  navigator.clipboard.readText().then(function(text){
+    var r = parseFoodList(text);
+    if (!r.items.length) { showToast('Nothing to add. Copy the food list first (one per line: meal | food | kcal | P | C | F).'); return; }
+    var date = r.date || state.foodDate, now = new Date().toISOString();
+    Promise.all(r.items.map(function(p){ return DB.collection('food').add(Object.assign({}, p, { date: date, loggedAt: now })); })).then(function(refs){
+      var kcal = r.items.reduce(function(s, p){ return s + p.calories; }, 0);
+      state.foodDate = date; renderFood();
+      showToast(r.items.length + ' item' + (r.items.length === 1 ? '' : 's') + ' added to ' + friendlyDate(date).toLowerCase() + ' (' + Math.round(kcal) + ' kcal).', function(){ refs.forEach(function(x){ if (x && x.id) DB.collection('food').doc(x.id).delete(); }); });
+    });
+  }).catch(function(){ openPaste('Couldn’t read the clipboard. Paste the list into the box below, then tap Preview.'); });
+});
+$('paste-preview-btn').addEventListener('click', function(){
+  var parsed = parseFoodList($('paste-text').value), skipped = parsed.skipped;
+  pasteParsed = parsed.items; pasteParsed.date = parsed.date;
   $('paste-preview').innerHTML = pasteParsed.length ? '<table class="preview-table"><tr><th>Meal</th><th>Item</th><th>kcal</th><th>P</th><th>C</th><th>F</th></tr>' +
     pasteParsed.map(function(p){ return '<tr><td>' + MEAL_LABELS[p.meal] + '</td><td>' + escapeHtml(p.description) + '</td><td>' + p.calories + '</td><td>' + p.protein + '</td><td>' + p.carbs + '</td><td>' + p.fat + '</td></tr>'; }).join('') +
     '</table><button type="button" class="btn primary block" id="paste-add-all" style="margin-top:10px">Add all (' + pasteParsed.length + ')</button>'
@@ -725,7 +748,7 @@ $('paste-preview-btn').addEventListener('click', function(){
 $('paste-preview').addEventListener('click', function(e){
   if (!e.target.closest('#paste-add-all')) return;
   var now = new Date().toISOString();
-  pasteParsed.forEach(function(p){ DB.collection('food').add(Object.assign({}, p, { date: state.foodDate, loggedAt: now })); });
+  var pd = pasteParsed.date || state.foodDate; pasteParsed.forEach(function(p){ DB.collection('food').add(Object.assign({}, p, { date: pd, loggedAt: now })); }); state.foodDate = pd;
   showToast(pasteParsed.length + ' items added.'); $('paste-text').value = ''; $('paste-preview').innerHTML = ''; pasteParsed = [];
 });
 
