@@ -1140,7 +1140,7 @@ $('ins-next').addEventListener('click', function(){ insShift(1); });
 
 // ---------- GOALS ----------
 var formUnits = 'kg';
-['g-name','g-type','g-units','g-current-weight','g-target-weight','g-height','g-height-unit','g-age','g-sex','g-calories','g-protein','g-carbs','g-fat','g-weekly-exercise','g-notes','g-eatback','g-waist-unit','g-coach-limit'].forEach(function(id){
+['g-name','g-type','g-units','g-current-weight','g-target-weight','g-height','g-height-unit','g-age','g-sex','g-calories','g-protein','g-carbs','g-fat','g-weekly-exercise','g-notes','g-eatback','g-waist-unit','g-coach-limit','g-coach-speak'].forEach(function(id){
   $(id).addEventListener('input', function(){ state.goalsFormTouched = true; });
 });
 ['g-type','g-current-weight','g-height','g-height-unit','g-age','g-sex'].forEach(function(id){ $(id).addEventListener('input', renderSuggestion); });
@@ -1176,7 +1176,7 @@ function populateGoalsForm(g){
   $('g-current-weight').value = d(num(g.currentWeight)); $('g-target-weight').value = d(num(g.targetWeight));
   $('g-height').value = g.height || ''; $('g-height-unit').value = g.heightUnit || 'cm'; $('g-waist-unit').value = g.waistUnit === 'cm' ? 'cm' : 'in'; $('g-age').value = g.age || ''; $('g-sex').value = g.sex || 'male';
   $('g-calories').value = g.targetCalories || ''; $('g-protein').value = g.targetProtein || ''; $('g-carbs').value = g.targetCarbs || ''; $('g-fat').value = g.targetFat || '';
-  $('g-weekly-exercise').value = g.weeklyExerciseGoal || ''; $('g-notes').value = g.notes || ''; $('g-eatback').value = String(num(g.eatBack)); $('g-coach-limit').value = String(num(g.coachLimit) || 10);
+  $('g-weekly-exercise').value = g.weeklyExerciseGoal || ''; $('g-notes').value = g.notes || ''; $('g-eatback').value = String(num(g.eatBack)); $('g-coach-limit').value = String(num(g.coachLimit) || 10); $('g-coach-speak').value = g.coachSpeak ? '1' : '0';
   renderSuggestion();
 }
 $('goals-form').addEventListener('submit', function(e){
@@ -1188,7 +1188,7 @@ $('goals-form').addEventListener('submit', function(e){
     startWeight: (state.goals && num(state.goals.startWeight)) || cur, lastAdjustWeek: (state.goals && state.goals.lastAdjustWeek) || '',
     height: num($('g-height').value), heightUnit: $('g-height-unit').value, waistUnit: $('g-waist-unit').value, age: num($('g-age').value), sex: $('g-sex').value,
     targetCalories: num($('g-calories').value), targetProtein: num($('g-protein').value), targetCarbs: num($('g-carbs').value), targetFat: num($('g-fat').value),
-    weeklyExerciseGoal: num($('g-weekly-exercise').value), eatBack: num($('g-eatback').value), coachLimit: num($('g-coach-limit').value) || 10, notes: $('g-notes').value.trim(), updatedAt: new Date().toISOString()
+    weeklyExerciseGoal: num($('g-weekly-exercise').value), eatBack: num($('g-eatback').value), coachLimit: num($('g-coach-limit').value) || 10, coachSpeak: $('g-coach-speak').value === '1', notes: $('g-notes').value.trim(), updatedAt: new Date().toISOString()
   });
   state.goalsFormTouched = false; showToast('Goals saved.');
 });
@@ -1352,16 +1352,98 @@ function coachUsageText(){
   var u = COACH.usage && COACH.usage.date === todayStr() ? COACH.usage : null, lim = coachLimit();
   return u ? Math.max(0, u.limit - u.used) + ' of ' + u.limit + ' coach messages left today' : lim + ' coach messages a day';
 }
+// ---- read replies aloud (built-in iPhone/Mac voices; free) ----
+var SPEAK = { ref: null };
+function coachSpeakOn(){ return !!(state.goals && state.goals.coachSpeak); }
+function speechOk(){ return 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined'; }
+function pickVoice(){
+  var v = speechOk() ? speechSynthesis.getVoices() : [];
+  var gb = v.filter(function(x){ return /^en[-_]GB/i.test(x.lang); });
+  var pref = ['Daniel', 'Arthur', 'Serena', 'Kate', 'Martha', 'Oliver', 'Google UK English Male', 'Google UK English Female'];
+  for (var i = 0; i < pref.length; i++) { var f = gb.filter(function(x){ return x.name.indexOf(pref[i]) >= 0; })[0]; if (f) return f; }
+  return gb[0] || v.filter(function(x){ return /^en/i.test(x.lang); })[0] || null;
+}
+function speakable(t){
+  return String(t || '').replace(/\*\*/g, '').replace(/^[-•*]\s+/gm, '').replace(/(\d)\s?kcal/g, '$1 calories').replace(/(\d)\s?g\b/g, '$1 grams')
+    .replace(/(\d)\s?kg\b/g, '$1 kilos').replace(/(\d)\s?cm\b/g, '$1 centimetres').replace(/(\d)\s?in\b/g, '$1 inches').replace(/→/g, ' to ').replace(/~/g, 'about ').replace(/\n+/g, '. ');
+}
+function stopSpeaking(){ if (speechOk()) speechSynthesis.cancel(); SPEAK.ref = null; refreshSpeakButtons(); }
+function speak(text, ref, done){
+  if (!speechOk()) { showToast('Reading aloud isn’t available on this device.'); return; }
+  speechSynthesis.cancel();
+  var u = new SpeechSynthesisUtterance(speakable(text)), v = pickVoice();
+  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
+  u.rate = 1.0;
+  u.onend = u.onerror = function(){ if (SPEAK.ref === ref) { SPEAK.ref = null; refreshSpeakButtons(); if (done) done(); } };
+  SPEAK.ref = ref; refreshSpeakButtons(); speechSynthesis.speak(u);
+}
+function unlockSpeech(force){ // iPhone only lets a page speak after a tap: start a silent line during the tap
+  if ((!force && !coachSpeakOn() && !CONV.on) || !speechOk()) return;
+  try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
+}
+function speakBtn(ref){ var on = SPEAK.ref === ref;
+  return '<button type="button" class="speak-btn' + (on ? ' on' : '') + '" data-coach-speak="' + ref + '" aria-label="' + (on ? 'Stop reading' : 'Read aloud') + '">' + (on ? '■ Stop' : '🔊 Listen') + '</button>'; }
+function refreshSpeakButtons(){ document.querySelectorAll('[data-coach-speak]').forEach(function(b){ var on = SPEAK.ref === b.dataset.coachSpeak;
+  b.classList.toggle('on', on); b.textContent = on ? '■ Stop' : '🔊 Listen'; b.setAttribute('aria-label', on ? 'Stop reading' : 'Read aloud'); }); }
+if (speechOk() && speechSynthesis.onvoiceschanged !== undefined) speechSynthesis.onvoiceschanged = function(){};
+document.addEventListener('click', function(e){
+  var b = e.target.closest('[data-coach-speak]'); if (!b) return;
+  var ref = b.dataset.coachSpeak; if (SPEAK.ref === ref) { stopSpeaking(); return; }
+  var text = ref === 'c' ? (coachDoc('checkin') || {}).text : (chatMessages()[+ref.slice(1)] || {}).text;
+  if (text) speak(text, ref);
+});
+
+// ---- talk mode: speak to the coach, it answers aloud, then listens again ----
+var CONV = { on: false, listening: false, rec: null, heard: '', status: '' };
+function recCtor(){ return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
+function setConvStatus(t){ CONV.status = t; var el = $('conv-status'); if (el) { el.textContent = t; el.hidden = !t; } var b = $('coach-talk'); if (b) { b.classList.toggle('on', CONV.on); b.textContent = CONV.on ? '■ End' : '🎙 Talk'; } }
+function startConversation(){
+  var R = recCtor();
+  if (!R) { showToast('Talking isn’t supported here. Tap the message box and use the 🎤 on your keyboard instead.'); return; }
+  CONV.on = true; unlockSpeech(true); openCoach(); listen();
+}
+function endConversation(){ CONV.on = false; if (CONV.rec) { try { CONV.rec.abort(); } catch (e) {} } CONV.listening = false; stopSpeaking(); setConvStatus(''); }
+function listen(){
+  var R = recCtor(); if (!R || !CONV.on || COACH.busy) return;
+  stopSpeaking();
+  var rec = new R(); CONV.rec = rec; CONV.heard = ''; CONV.listening = true;
+  rec.lang = 'en-GB'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  rec.onresult = function(ev){ var t = ''; for (var i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; CONV.heard = t; if ($('coach-input')) $('coach-input').value = t; setConvStatus('Listening… “' + t + '”'); };
+  rec.onerror = function(ev){
+    CONV.listening = false;
+    if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { endConversation(); showToast('Allow the microphone and Speech Recognition for Safari in iPhone Settings, then try again.'); }
+    else if (ev.error === 'no-speech') setConvStatus('Didn’t hear anything. Tap 🎙 Reply to speak.');
+  };
+  rec.onend = function(){
+    CONV.listening = false; var said = (CONV.heard || '').trim();
+    if (!CONV.on) return;
+    if (/^(stop|end|goodbye|bye|that's all|thats all|thank you that's all)\.?$/i.test(said)) { endConversation(); showToast('Conversation ended.'); return; }
+    if (said) { if ($('coach-input')) $('coach-input').value = ''; setConvStatus('Thinking…'); sendToCoach('chat', said); }
+    else if (!CONV.status || /^Listening/.test(CONV.status)) setConvStatus('Tap 🎙 Reply to speak.');
+  };
+  try { rec.start(); setConvStatus('Listening… speak now'); }
+  catch (e) { CONV.listening = false; setConvStatus('Tap 🎙 Reply to speak.'); }
+}
+function afterCoachReply(text, ref){
+  if (CONV.on) { setConvStatus('Speaking… (tap ■ End to finish)'); speak(text, ref, function(){ if (CONV.on) { setConvStatus(''); listen(); } }); }
+  else if (coachSpeakOn()) speak(text, ref);
+}
+document.addEventListener('click', function(e){
+  if (e.target.closest('#coach-talk')) { if (CONV.on) endConversation(); else startConversation(); return; }
+  if (e.target.closest('#conv-reply')) { if (!CONV.on) { CONV.on = true; unlockSpeech(true); } listen(); return; }
+  if (e.target.closest('[data-coach-talk]')) { startConversation(); }
+});
+
 function buildCoachCardHtml(){
   if (!state.goals) return '';
   var ci = coachDoc('checkin'), today = todayStr(), has = ci && ci.date === today && ci.text && !/^Sorry, I couldn/.test(ci.text);
   var html = '<div class="card coach-card"><div class="card-head"><h2>Your coach</h2><span class="ai-badge">AI</span></div>';
-  if (has) html += '<div class="cb-text">' + coachFormat(ci.text) + '</div>' + actionsHtml(ci.actions, ci.applied, 'c');
+  if (has) html += '<div class="cb-text">' + coachFormat(ci.text) + '</div>' + speakBtn('c') + actionsHtml(ci.actions, ci.applied, 'c');
   else if (COACH.busy === 'checkin') html += '<div class="loading-note" style="text-align:left">Your coach is looking at your week…</div>';
   else if (COACH.error && COACH.error.code === 'not_configured') html += '<p class="hint" style="margin:0 0 10px">' + escapeHtml(COACH.error.message) + '</p>';
   else html += '<p class="hint" style="margin:0 0 10px">A personal-trainer review of yesterday and the one thing to focus on today.</p><button type="button" class="btn primary block" id="coach-checkin">Get today’s check-in</button>';
   if (COACH.error && COACH.error.code !== 'not_configured' && !has && COACH.busy !== 'checkin') html += '<p class="hint" style="color:var(--warn)">' + escapeHtml(COACH.error.message) + '</p>';
-  html += '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn" data-coach-open>Ask your coach</button><button type="button" class="btn" data-coach-photo>Log from photo</button></div>' +
+  html += '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn" data-coach-talk>🎙 Talk</button><button type="button" class="btn" data-coach-open>Ask your coach</button><button type="button" class="btn" data-coach-photo>Log from photo</button></div>' +
     '<p class="hint" style="margin:8px 0 0">' + coachUsageText() + '</p></div>';
   return html;
 }
@@ -1370,7 +1452,7 @@ function saveChat(msgs){ DB.doc('coach/chat').set({ messages: msgs.slice(-40), u
 function openCoach(){
   if (!COACH.overlay) {
     COACH.overlay = document.createElement('div'); COACH.overlay.className = 'overlay'; document.body.appendChild(COACH.overlay);
-    COACH.overlay.addEventListener('click', function(e){ if (e.target === COACH.overlay || e.target.closest('[data-close]')) COACH.overlay.hidden = true; });
+    COACH.overlay.addEventListener('click', function(e){ if (e.target === COACH.overlay || e.target.closest('[data-close]')) { COACH.overlay.hidden = true; endConversation(); } });
   }
   COACH.overlay.hidden = false; renderCoachSheet(true);
 }
@@ -1379,9 +1461,11 @@ function renderCoachSheet(focus){
   var msgs = chatMessages(), keep = $('coach-input') ? $('coach-input').value : '';
   COACH.overlay.innerHTML = '<div class="sheet coach-sheet" role="dialog" aria-modal="true" aria-label="Your coach"><div class="sheet-head"><h2>Your coach</h2><button type="button" class="sheet-close" data-close aria-label="Close">×</button></div>' +
     '<div class="cb-list" id="coach-list">' + (msgs.length ? msgs.map(function(m, i){
-      return '<div class="cb-msg ' + m.role + (m.error ? ' err' : '') + '">' + (m.photo ? '<div class="cb-photo">📷 Photo</div>' : '') + coachFormat(m.text || '') + (m.role === 'assistant' ? actionsHtml(m.actions, m.applied, 'm' + i) : '') + '</div>';
+      return '<div class="cb-msg ' + m.role + (m.error ? ' err' : '') + '">' + (m.photo ? '<div class="cb-photo">📷 Photo</div>' : '') + coachFormat(m.text || '') + (m.role === 'assistant' && !m.error ? speakBtn('m' + i) + actionsHtml(m.actions, m.applied, 'm' + i) : '') + '</div>';
     }).join('') : '<p class="hint">Ask anything about your training, food or progress. For example: “It’s raining Friday, when should I ride?”, “Why isn’t my waist moving?” or “Plan tomorrow’s food.” You can also send an MFP screenshot or a photo of your plate.</p>') +
     (COACH.busy ? '<div class="cb-msg assistant"><div class="typing"><span></span><span></span><span></span></div></div>' : '') + '</div>' +
+    '<div class="conv-bar"><button type="button" class="btn conv-talk' + (CONV.on ? ' on' : '') + '" id="coach-talk">' + (CONV.on ? '■ End' : '🎙 Talk') + '</button>' +
+    (CONV.on ? '<button type="button" class="btn" id="conv-reply">🎙 Reply</button>' : '') + '<span class="hint" id="conv-status"' + (CONV.status ? '' : ' hidden') + '>' + escapeHtml(CONV.status) + '</span></div>' +
     '<form id="coach-form" class="coach-form"><button type="button" class="btn icon" data-coach-photo aria-label="Send a photo">📷</button>' +
     '<textarea id="coach-input" rows="1" placeholder="Message your coach" ' + (COACH.busy ? 'disabled' : '') + '></textarea>' +
     '<button type="submit" class="btn primary" ' + (COACH.busy ? 'disabled' : '') + '>Send</button></form><p class="hint" style="margin:6px 0 0">' + coachUsageText() + ' · Replies can be wrong; not medical advice.</p></div>';
@@ -1399,17 +1483,21 @@ function sendToCoach(mode, text, image){
         ((m.applied || [])[i] ? ' (APPLIED by Pravin)' : ' (NOT applied yet; if he asks to add/update, propose it again, corrected if needed)'); }).join(' | ') + ']';
     return { role: m.role, text: t }; });
   msgs.push({ role: 'user', text: text || (image ? 'Please add the foods in this photo.' : ''), photo: !!image, at: new Date().toISOString() });
-  saveChat(msgs); COACH.busy = mode; openCoach();
+  saveChat(msgs); COACH.busy = mode; unlockSpeech(); openCoach();
   coachCall({ mode: mode, text: text, image: image, messages: history }).then(function(r){
     msgs.push({ role: 'assistant', text: r.text, actions: r.actions || [], applied: [], at: new Date().toISOString() });
+    var ref = 'm' + (msgs.length - 1); setTimeout(function(){ afterCoachReply(r.text, ref); }, 60);
   }).catch(function(e){
     msgs.push({ role: 'assistant', text: e.message || 'Something went wrong.', error: true, at: new Date().toISOString() });
-  }).then(function(){ COACH.busy = false; saveChat(msgs); renderCoachSheet(); renderToday(); });
+  }).then(function(){ COACH.busy = false; saveChat(msgs); renderCoachSheet(); renderToday();
+    var last = msgs[msgs.length - 1]; if (CONV.on && last && last.error) { speak(last.text, 'm' + (msgs.length - 1), function(){ endConversation(); }); }
+  });
 }
 function getCheckin(){
-  if (COACH.busy) return; COACH.busy = 'checkin'; renderToday();
+  if (COACH.busy) return; COACH.busy = 'checkin'; unlockSpeech(); renderToday();
   coachCall({ mode: 'checkin' }).then(function(r){
     if (!r || !r.text || !r.text.trim()) return;
+    if (coachSpeakOn()) setTimeout(function(){ speak(r.text, 'c'); }, 50);
     DB.doc('coach/checkin').set({ date: todayStr(), text: r.text, actions: r.actions || [], applied: [], at: new Date().toISOString() });
   }).catch(function(){}).then(function(){ COACH.busy = false; renderToday(); });
 }
