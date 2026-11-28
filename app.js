@@ -1391,7 +1391,13 @@ function renderCoachSheet(focus){
 }
 function sendToCoach(mode, text, image){
   if (COACH.busy) return;
-  var msgs = chatMessages().slice(), history = msgs.filter(function(m){ return !m.error; }).map(function(m){ return { role: m.role, text: m.text }; });
+  var msgs = chatMessages().slice(), history = msgs.filter(function(m){ return !m.error; }).map(function(m){
+    // photos aren't re-sent, so tell the coach what it read from them and what was applied
+    var t = (m.photo ? '[I sent a photo here; it is not re-sent now. Trust what you read from it below.] ' : '') + (m.text || '');
+    if (m.role === 'assistant' && m.actions && m.actions.length) t += '\n[Your proposed actions from that reply: ' + m.actions.map(function(a, i){
+      return actionLabel(a) + (a.type === 'add_food' ? ' = ' + a.items.map(function(it){ return it.meal + ': ' + it.description + ' ' + it.calories + ' kcal, P' + it.protein + ' C' + it.carbs + ' F' + it.fat; }).join('; ') : '') +
+        ((m.applied || [])[i] ? ' (APPLIED by Pravin)' : ' (NOT applied yet; if he asks to add/update, propose it again, corrected if needed)'); }).join(' | ') + ']';
+    return { role: m.role, text: t }; });
   msgs.push({ role: 'user', text: text || (image ? 'Please add the foods in this photo.' : ''), photo: !!image, at: new Date().toISOString() });
   saveChat(msgs); COACH.busy = mode; openCoach();
   coachCall({ mode: mode, text: text, image: image, messages: history }).then(function(r){
