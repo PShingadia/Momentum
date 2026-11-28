@@ -340,3 +340,29 @@ nav.tabbar svg{width:20px;height:20px}
 #food-list .meal-group{background:var(--surface-2);border:1px solid var(--border);border-radius:16px;padding:12px 14px 6px;margin-bottom:12px}
 #food-list .meal-group-head{padding-bottom:8px;margin-bottom:2px;border-bottom:1px solid var(--border)}
 #food-list .meal-group-head h3{margin:0;color:var(--accent)}
+
+/* ---------- AI coach ---------- */
+.coach-card{border-color:rgba(198,244,50,.35)!important;background:linear-gradient(160deg,rgba(198,244,50,.08),rgba(198,244,50,.01) 60%),var(--surface)}
+.ai-badge{font-size:11px;font-weight:800;letter-spacing:.06em;color:#0D0E11;background:var(--accent);border-radius:999px;padding:3px 8px}
+.cb-text p,.cb-msg p{margin:0 0 8px;font-size:14px;line-height:1.5}
+.cb-li{font-size:14px;line-height:1.5;padding-left:16px;position:relative;margin-bottom:4px}
+.cb-li::before{content:"";position:absolute;left:3px;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.cb-actions{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.cb-actions .btn{text-align:left;white-space:normal;height:auto;min-height:38px}
+.cb-actions .btn.done{background:var(--surface-2);color:var(--good);border-color:rgba(124,227,139,.35)}
+.cb-why,.cb-items{font-size:12px;color:var(--muted);margin:-2px 0 4px 2px;line-height:1.45}
+.coach-sheet{display:flex;flex-direction:column;height:88vh}
+.cb-list{flex:1;overflow:auto;padding:4px 2px 10px;display:flex;flex-direction:column;gap:10px}
+.cb-msg{max-width:88%;padding:10px 12px;border-radius:16px;background:var(--surface-2);border:1px solid var(--border)}
+.cb-msg.user{align-self:flex-end;background:rgba(198,244,50,.14);border-color:rgba(198,244,50,.3)}
+.cb-msg.assistant{align-self:flex-start}
+.cb-msg.err{border-color:rgba(255,179,71,.5)}
+.cb-msg > :last-child{margin-bottom:0}
+.cb-photo{font-size:12px;color:var(--muted);margin-bottom:4px}
+.coach-form{display:flex;gap:8px;align-items:flex-end;border-top:1px solid var(--border);padding-top:10px}
+.coach-form textarea{flex:1;min-height:44px;max-height:120px;resize:none;padding:11px 12px!important}
+.coach-form .btn{flex:none;min-height:44px}
+.typing{display:flex;gap:4px;padding:4px 2px}
+.typing span{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite}
+.typing span:nth-child(2){animation-delay:.2s}.typing span:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}

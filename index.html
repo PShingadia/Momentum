@@ -36,7 +36,7 @@
   <div id="view-food" class="view">
     <div class="card" id="add-food-card">
       <div class="card-head"><h2>Add food</h2><span class="hint" style="margin:0" id="add-to-label"></span></div>
-      <button type="button" class="btn block" id="clip-add" style="margin-bottom:12px">Add from clipboard</button>
+      <div class="btn-row" style="margin:0 0 12px"><button type="button" class="btn" id="clip-add" style="flex:1">Add from clipboard</button><button type="button" class="btn" data-coach-photo style="flex:1">Add from photo</button></div>
       <div class="add-tabs" role="tablist">
         <button type="button" class="on" data-addtab="search">Search</button>
         <button type="button" data-addtab="quick">Favourites</button>
@@ -234,6 +234,8 @@
           <div><label for="g-eatback">Add exercise calories</label>
             <select id="g-eatback"><option value="0">No (fixed target)</option><option value="0.5">Half of them</option><option value="1">All of them</option></select></div>
         </div>
+        <div class="field"><label for="g-coach-limit">AI coach messages per day</label><select id="g-coach-limit"><option value="5">5</option><option value="10" selected>10</option><option value="15">15</option><option value="20">20</option><option value="25">25</option></select>
+          <p class="hint" style="margin:6px 0 0">Plus one morning check-in. Each message costs roughly 2–5p of your Claude API credit.</p></div>
         <div class="field"><label for="g-notes">Notes for your coach</label><textarea id="g-notes" placeholder="Injuries, preferences, schedule…"></textarea></div>
         <button type="submit" class="btn primary block">Save goals</button>
       </form>
