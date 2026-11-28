@@ -4,8 +4,8 @@
 var $ = function(id){ return document.getElementById(id); };
 var Store = window.MomentumStore, DB = window.MomentumDB, Cfg = window.MomentumConfig;
 
-var MEALS = ['breakfast','lunch','dinner','snack'];
-var MEAL_LABELS = {breakfast:'Breakfast', lunch:'Lunch', dinner:'Dinner', snack:'Snack'};
+var MEALS = ['breakfast','preworkout','postworkout','lunch','dinner','snack'];
+var MEAL_LABELS = {breakfast:'Breakfast', preworkout:'Pre-workout', postworkout:'Post-workout', lunch:'Lunch', dinner:'Dinner', snack:'Snack'};
 var DAY_KEYS = ['mon','tue','wed','thu','fri','sat','sun'];
 var DAY_LABELS = {mon:'Mon', tue:'Tue', wed:'Wed', thu:'Thu', fri:'Fri', sat:'Sat', sun:'Sun'};
 var WEEK_ORDER = ['sat','sun','mon','tue','wed','thu','fri']; // training week runs Saturday to Friday
@@ -44,6 +44,10 @@ function defaultMeal(){ var h = new Date().getHours(); return h < 11 ? 'breakfas
 function wUnit(){ return state.goals && state.goals.units === 'lb' ? 'lb' : 'kg'; }
 function wDisp(kg){ return wUnit() === 'lb' ? kg * 2.20462 : kg; }
 function wToKg(v){ return wUnit() === 'lb' ? v / 2.20462 : v; }
+function zUnit(){ return state.goals && state.goals.waistUnit === 'cm' ? 'cm' : 'in'; }
+function zDisp(cm){ return zUnit() === 'in' ? cm / 2.54 : cm; }
+function zToCm(v){ return zUnit() === 'in' ? v * 2.54 : v; }
+function zTxt(cm, d){ return zDisp(cm).toFixed(d == null ? 1 : d) + ' ' + zUnit(); }
 function wTxt(kg, d){ return wDisp(kg).toFixed(d == null ? 1 : d) + ' ' + wUnit(); }
 
 // ---------- toast ----------
@@ -77,7 +81,7 @@ function getExerciseIcon(type){
   if (/back|arm|leg|chest|shoulder|strength|gym|lift/.test(t)) return ICONS.strength;
   return ICONS.activity;
 }
-function getMealIcon(m){ return ICONS[m] || ICONS.snack; }
+function getMealIcon(m){ return ICONS[m] || (m === 'preworkout' ? ICONS.breakfast : m === 'postworkout' ? (ICONS.strength || ICONS.snack) : ICONS.snack); }
 
 // ---------- routine: sessions, auto meals, skips, away ----------
 function isAway(d){ var a = state.away; return Object.keys(a).some(function(k){ return d >= a[k].from && d <= a[k].to; }); }
@@ -119,6 +123,7 @@ function sessionById(id){
 }
 
 function autoMeals(){ return Object.keys(state.meals).map(function(id){ return Object.assign({ id: id }, state.meals[id]); }).filter(function(m){ return m.auto && m.auto.days && m.auto.days.length; }); }
+function baseName(s){ return String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[~\s]+/g, ' ').trim(); }
 function foodOn(d){
   var real = state.food.filter(function(f){ return f.date === d && !state.pendingDeletes[f.id]; });
   if (d > todayStr() || isAway(d)) return real;
@@ -130,7 +135,7 @@ function foodOn(d){
     (m.items || []).forEach(function(it, idx){
       var meal = it.meal || 'breakfast';
       if (isSkipped('item', d, m.id + '.' + idx)) return;
-      if (real.some(function(r){ return r.meal === meal && sameType(r.description, it.description); })) return;
+      if (real.some(function(r){ return baseName(r.description) === baseName(it.description); })) return;
       out.push({ id: 'a|' + d + '|' + m.id + '|' + idx, date: d, meal: meal, description: it.description, calories: num(it.calories),
         protein: num(it.protein), carbs: num(it.carbs), fat: num(it.fat), auto: true, mealId: m.id, mealName: m.name, idx: idx });
     });
@@ -198,6 +203,7 @@ function goToTab(name){
   if (name === 'food' && !state.editingFoodId) { state.foodDate = todayStr(); $('food-date').value = todayStr(); $('food-meal').value = defaultMeal(); renderFood(); }
   if (name === 'exercise' && !state.editingExerciseId) $('ex-date').value = todayStr();
   if (name === 'progress') { $('pw-date').value = todayStr(); renderProgress(); }
+  if (name === 'insights') renderInsights();
 }
 
 // ---------- hero ----------
@@ -236,7 +242,7 @@ function buildChecklistHtml(p){
     var waistLogged = p.weekWeighins.some(function(x){ return x.waistCm; });
     items.push({ label: 'Measure your waist', done: waistLogged,
       msg: waistLogged ? 'Done. This is your best measure of belly fat.' : 'Saturday check-in: tape at the navel, relaxed, before food.',
-      custom: waistLogged ? '' : '<form class="qw-form" data-quick-field="waistCm"><div class="qw-row"><input type="number" step="0.1" min="0" placeholder="Waist cm" inputmode="decimal"><button type="submit" class="btn primary">Save</button></div></form>' });
+      custom: waistLogged ? '' : '<form class="qw-form" data-quick-field="waistCm"><div class="qw-row"><input type="number" step="0.1" min="0" placeholder="Waist (' + zUnit() + ')" inputmode="decimal"><button type="submit" class="btn primary">Save</button></div></form>' });
   }
   var ss = p.sessions;
   if (!ss.length) {
@@ -392,7 +398,7 @@ function buildWeekReport(an){
   var wa = avgWeighinField(dates, 'waistCm'), pwa = avgWeighinField(datesInRange(addDays(ls, -7), 7), 'waistCm');
   lines.push('Week of ' + parseDateStr(ls).toLocaleDateString('en-GB', {day:'numeric', month:'short'}));
   if (aw != null) lines.push('Weight: ' + wTxt(aw) + ' avg' + (pw != null ? ' (' + (aw - pw >= 0 ? '+' : '') + wDisp(aw - pw).toFixed(2) + ' ' + wUnit() + ')' : ''));
-  if (wa != null) lines.push('Waist: ' + wa.toFixed(1) + ' cm' + (pwa != null ? ' (' + (wa - pwa >= 0 ? '+' : '') + (wa - pwa).toFixed(1) + ' cm)' : ''));
+  if (wa != null) lines.push('Waist: ' + zTxt(wa) + (pwa != null ? ' (' + (wa - pwa >= 0 ? '+' : '') + zDisp(wa - pwa).toFixed(1) + ' ' + zUnit() + ')' : ''));
   var cal = avgFoodField(dates, 'calories'), p = avgFoodField(dates, 'protein'), c = avgFoodField(dates, 'carbs');
   if (cal != null) lines.push('Food: ' + Math.round(cal) + ' kcal, ' + Math.round(p) + 'g protein, ' + Math.round(c) + 'g carbs a day');
   lines.push('Training: ' + distinctDates(sessionsIn(ls, addDays(ls, 6))) + ' sessions');
@@ -469,7 +475,7 @@ document.addEventListener('submit', function(e){
   } else if (f.dataset && f.dataset.quickField) {
     e.preventDefault();
     var val = num(f.querySelector('input').value); if (!val) return;
-    var d = todayStr(), data = Object.assign({}, state.weighins[d] || {}, { date: d }); data[f.dataset.quickField] = val;
+    var d = todayStr(), data = Object.assign({}, state.weighins[d] || {}, { date: d }); data[f.dataset.quickField] = f.dataset.quickField === 'waistCm' ? Math.round(zToCm(val) * 10) / 10 : val;
     DB.collection('weighins').doc(d).set(data); showToast('Saved.');
   }
 });
@@ -859,7 +865,7 @@ function buildWeightChart(){
     (path ? '<path d="' + path + '" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' : '') + '</svg>';
 }
 function buildMiniChart(field){
-  var c = lineChart(field, 56, 68, function(v){ return v; }); if (!c || c.vals.length < 2) return '';
+  var c = lineChart(field, 56, 68, field === 'waistCm' ? zDisp : function(v){ return v; }); if (!c || c.vals.length < 2) return '';
   var path = c.vals.map(function(p, i){ return (i ? 'L' : 'M') + c.X(p.i).toFixed(1) + ' ' + c.Y(p.v).toFixed(1); }).join(' ');
   return '<svg viewBox="0 0 ' + c.W + ' ' + c.H + '" style="width:100%;height:auto;display:block"><path d="' + path + '" fill="none" stroke="var(--accent-bright)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
     c.vals.map(function(p){ return '<circle cx="' + c.X(p.i).toFixed(1) + '" cy="' + c.Y(p.v).toFixed(1) + '" r="2" fill="var(--accent-bright)"/>'; }).join('') + '</svg>';
@@ -887,8 +893,8 @@ function buildVerdict(){
   if (ch == null || ch2 == null) { r.text = 'Keep logging daily weigh-ins' + (isBuildGoal(t) ? ' and your Saturday waist' : '') + '. A trend-based suggestion needs at least two full weeks of data.'; return r; }
   if (isBuildGoal(t)) {
     if (ch > 0.5) { r.text = 'Gaining ' + u(ch) + ' a week, faster than muscle can grow, so much of it would be fat. Remove 150 kcal.'; r.pill = 'critical'; r.label = 'Ease off'; r.apply = -150; }
-    else if (z2 != null && z2 > 0.5) { r.text = 'Waist up ' + z2.toFixed(1) + ' cm over two weeks. Trim 150 kcal (carbs) to keep belly fat coming down while you build.'; r.pill = 'critical'; r.label = 'Waist rising'; r.apply = -150; }
-    else if (z2 != null && z2 < -0.3 && ch > -0.3) { r.text = 'Waist down ' + Math.abs(z2).toFixed(1) + ' cm with weight steady: muscle in, belly fat out. Exactly what you want. No change needed.'; r.pill = 'good'; r.label = 'Recomp working'; }
+    else if (z2 != null && z2 > 0.5) { r.text = 'Waist up ' + zTxt(z2) + ' over two weeks. Trim 150 kcal (carbs) to keep belly fat coming down while you build.'; r.pill = 'critical'; r.label = 'Waist rising'; r.apply = -150; }
+    else if (z2 != null && z2 < -0.3 && ch > -0.3) { r.text = 'Waist down ' + zTxt(Math.abs(z2)) + ' with weight steady: muscle in, belly fat out. Exactly what you want. No change needed.'; r.pill = 'good'; r.label = 'Recomp working'; }
     else if (ch < 0.1 && ch2 < 0.1) { r.text = 'Weight flat for 2 weeks' + (z2 != null ? ' and waist not shrinking' : '') + ': add 150 kcal (carbs) to keep building muscle.'; r.label = 'Add fuel'; r.apply = 150; }
     else { r.text = 'Gaining ' + u(ch) + ' a week' + (z2 != null ? ' with a steady waist' : '') + ': on track, no change needed.'; r.pill = 'good'; r.label = 'On track'; }
   } else if (t === 'lose') {
@@ -904,10 +910,10 @@ function buildVerdict(){
 }
 function renderProgress(){
   if (!state.ready) return;
-  $('pw-weight-label').textContent = 'Weight (' + wUnit() + ')';
+  $('pw-weight-label').textContent = 'Weight (' + wUnit() + ')'; $('pw-waist').placeholder = 'Waist (' + zUnit() + ')';
   $('progress-weight-chart').innerHTML = buildWeightChart();
   $('progress-road').innerHTML = buildRoadHtml();
-  $('progress-mini-charts').innerHTML = [{f:'waistCm', l:'Waist (cm)'}, {f:'bodyFatPct', l:'Body fat %'}, {f:'skeletalMusclePct', l:'Skeletal muscle %'}].map(function(m){
+  $('progress-mini-charts').innerHTML = [{f:'waistCm', l:'Waist (' + zUnit() + ')'}, {f:'bodyFatPct', l:'Body fat %'}, {f:'skeletalMusclePct', l:'Skeletal muscle %'}].map(function(m){
     var ch = buildMiniChart(m.f); return ch ? '<div class="card mini-chart-card"><h3>' + m.l + '</h3>' + ch + '</div>' : ''; }).join('');
   var today = todayStr(), tw = startOfWeek(today), thisD = datesInRange(tw, weekIdx(today) + 1), lastD = datesInRange(addDays(tw, -7), 7);
   var foodD = thisD.filter(function(d){ return d !== today; }); if (!foodD.length) foodD = thisD;
@@ -915,7 +921,7 @@ function renderProgress(){
   var cal = avgFoodField(foodD, 'calories'), pr = avgFoodField(foodD, 'protein');
   $('progress-weekly-summary').innerHTML = '<div class="week-summary-grid">' +
     '<div class="week-stat"><div class="num">' + (wT != null ? wDisp(wT).toFixed(1) + wUnit() : '—') + fmtDelta(wT != null && wL != null ? wDisp(wT) - wDisp(wL) : null, wUnit()) + '</div><div class="label">avg weight</div></div>' +
-    '<div class="week-stat"><div class="num">' + (zT != null ? zT.toFixed(1) + 'cm' : '—') + fmtDelta(zT != null && zL != null ? zT - zL : null, 'cm') + '</div><div class="label">waist</div></div>' +
+    '<div class="week-stat"><div class="num">' + (zT != null ? zDisp(zT).toFixed(1) + zUnit() : '—') + fmtDelta(zT != null && zL != null ? zDisp(zT) - zDisp(zL) : null, zUnit()) + '</div><div class="label">waist</div></div>' +
     '<div class="week-stat"><div class="num">' + (cal != null ? Math.round(cal) : '—') + '</div><div class="label">avg kcal/day</div></div>' +
     '<div class="week-stat"><div class="num">' + (pr != null ? Math.round(pr) + 'g' : '—') + '</div><div class="label">avg protein/day</div></div>' +
     '<div class="week-stat"><div class="num">' + thisD.filter(function(d){ return state.weighins[d]; }).length + ' / 7</div><div class="label">days weighed in</div></div>' +
@@ -929,16 +935,174 @@ $('pw-form').addEventListener('submit', function(e){
   e.preventDefault();
   var d = $('pw-date').value || todayStr(), w = num($('pw-weight').value); if (!w) return;
   var data = Object.assign({}, state.weighins[d] || {}, { date: d, weightKg: +wToKg(w).toFixed(2), loggedAt: new Date().toISOString() });
-  [['pw-bodyfat','bodyFatPct'],['pw-visceral','visceralFat'],['pw-muscle','skeletalMusclePct'],['pw-waist','waistCm'],['pw-sleep','sleepHours'],['pw-steps','steps']].forEach(function(p){ if ($(p[0]).value) data[p[1]] = num($(p[0]).value); });
+  [['pw-bodyfat','bodyFatPct'],['pw-visceral','visceralFat'],['pw-muscle','skeletalMusclePct'],['pw-waist','waistCm'],['pw-sleep','sleepHours'],['pw-steps','steps']].forEach(function(p){ if ($(p[0]).value) data[p[1]] = p[1] === 'waistCm' ? Math.round(zToCm(num($(p[0]).value)) * 10) / 10 : num($(p[0]).value); });
   if ($('pw-note').value.trim()) data.note = $('pw-note').value.trim();
   DB.collection('weighins').doc(d).set(data);
   ['pw-weight','pw-bodyfat','pw-visceral','pw-muscle','pw-waist','pw-sleep','pw-steps','pw-note'].forEach(function(i){ $(i).value = ''; });
   $('pw-date').value = todayStr(); showToast('Weigh-in saved.');
 });
 
+// ---------- INSIGHTS: food analytics by day / week / month / year ----------
+var INS = { period: 'week', anchor: null };
+var FOOD_TYPES = [
+  { key: 'alcohol', label: 'Alcohol', re: /beer|lager|guinness|peroni|wine|cider|vodka|gin\b|whisky|rum\b|prosecco|\bale\b/i },
+  { key: 'treats', label: 'Treats', re: /chocolate|choc|haribo|star mix|sweets|fries|crisps|mcdonald|burger|pounder|cake|biscuit|ice cream|doughnut|pizza|kebab/i },
+  { key: 'protein', label: 'Protein foods', re: /chicken|egg|whey|protein|pork|lamb|beef|steak|keema|turkey|fish|salmon|tuna|prawn|ham\b|yoghurt|yogurt|quark|cottage/i },
+  { key: 'grains', label: 'Carbs & grains', re: /rice|oat|muesli|alpen|granola|bread|toast|bagel|pasta|noodle|potato|wrap|cereal|porridge|roll\b|ploughman/i },
+  { key: 'fruit', label: 'Fruit & juice', re: /banana|grape|satsuma|peach|mango|apple|orange|berry|berries|melon|pear|plum|kiwi|pineapple|juice|raisin/i },
+  { key: 'veg', label: 'Veg & soup', re: /broccoli|courgette|salad|veg|carrot|pepper|spinach|tomato|cucumber|lettuce|broth|soup|beans|peas|onion|mushroom/i },
+  { key: 'dairy', label: 'Milk & dairy', re: /milk|cheese|butter|cream/i }
+];
+function foodType(desc){
+  for (var i = 0; i < FOOD_TYPES.length; i++) if (FOOD_TYPES[i].re.test(desc || '')) return FOOD_TYPES[i];
+  return { key: 'other', label: 'Other' };
+}
+function insRange(){
+  var a = INS.anchor || todayStr(), d = parseDateStr(a), s, e, label, o = {day:'numeric', month:'short'};
+  if (INS.period === 'day') { s = e = a; label = friendlyDate(a); }
+  else if (INS.period === 'week') { s = startOfWeek(a); e = addDays(s, 6); label = parseDateStr(s).toLocaleDateString('en-GB', o) + ' – ' + parseDateStr(e).toLocaleDateString('en-GB', o); }
+  else if (INS.period === 'month') { s = formatDate(new Date(d.getFullYear(), d.getMonth(), 1)); e = formatDate(new Date(d.getFullYear(), d.getMonth() + 1, 0)); label = d.toLocaleDateString('en-GB', {month:'long', year:'numeric'}); }
+  else { s = d.getFullYear() + '-01-01'; e = d.getFullYear() + '-12-31'; label = '' + d.getFullYear(); }
+  return { start: s, end: e, label: label };
+}
+function insShift(dir){
+  var d = parseDateStr(INS.anchor || todayStr());
+  if (INS.period === 'day') d.setDate(d.getDate() + dir);
+  else if (INS.period === 'week') d.setDate(d.getDate() + 7 * dir);
+  else if (INS.period === 'month') d = new Date(d.getFullYear(), d.getMonth() + dir, 1);
+  else d = new Date(d.getFullYear() + dir, 0, 1);
+  INS.anchor = formatDate(d); renderInsights();
+}
+function insEntries(r){
+  // includes automatic meals (foodOn), only up to today
+  var out = [], today = todayStr(), end = r.end < today ? r.end : today;
+  for (var d = r.start; d <= end; d = addDays(d, 1)) out = out.concat(foodOn(d));
+  return out;
+}
+function hbar(label, value, total, sub, color){
+  var pct = total > 0 ? Math.round(value / total * 100) : 0;
+  return '<div class="ins-row"><div class="ins-row-top"><span>' + label + '</span><span><b>' + sub + '</b> · ' + pct + '%</span></div>' +
+    '<div class="bar"><span style="width:' + pct + '%;' + (color ? 'background:' + color : '') + '"></span></div></div>';
+}
+function renderInsights(){
+  var el = $('insights-content'); if (!el) return;
+  document.querySelectorAll('#ins-periods button').forEach(function(b){ b.classList.toggle('active', b.dataset.period === INS.period); });
+  if (!state.ready || !state.goals) { el.innerHTML = '<div class="card"><div class="loading-note">' + (state.ready ? 'Set your goals first.' : 'Loading…') + '</div></div>'; return; }
+  var r = insRange(); $('ins-label').textContent = r.label;
+  var entries = insEntries(r), g = state.goals, build = isBuildGoal(g.goalType), today = todayStr();
+  if (!entries.length) { el.innerHTML = '<div class="card"><div class="empty" style="padding:28px 8px">No food logged in this period.</div></div>'; return; }
+  var byDate = {};
+  entries.forEach(function(f){ var t = byDate[f.date] || (byDate[f.date] = { cal: 0, p: 0, c: 0, f: 0 }); t.cal += num(f.calories); t.p += num(f.protein); t.c += num(f.carbs); t.f += num(f.fat); });
+  var days = Object.keys(byDate).filter(function(d){ return INS.period === 'day' || byDate[d].cal >= 1000; }).sort(), partial = false;
+  if (!days.length) { days = Object.keys(byDate).sort(); partial = true; }
+  var n = days.length || 1, sum = { cal: 0, p: 0, c: 0, f: 0, tcal: 0, tp: 0, tc: 0, tf: 0 }, onTarget = 0;
+  days.forEach(function(d){
+    var t = byDate[d], tg = dayTargetsFor(d);
+    sum.cal += t.cal; sum.p += t.p; sum.c += t.c; sum.f += t.f; sum.tcal += tg.cal; sum.tp += tg.p; sum.tc += tg.c; sum.tf += tg.f;
+    var ratio = tg.cal ? t.cal / tg.cal : 0;
+    if (build ? (ratio >= 0.9 && ratio <= 1.12) : (ratio >= 0.9 && ratio <= 1.05)) onTarget++;
+  });
+  var avg = { cal: sum.cal / n, p: sum.p / n, c: sum.c / n, f: sum.f / n, tcal: sum.tcal / n, tp: sum.tp / n, tc: sum.tc / n, tf: sum.tf / n };
+  function tile(label, v, t, unit){
+    var ratio = t ? v / t : 0, cls = ratio < 0.9 ? 'under' : (ratio > 1.1 ? 'over' : 'ok');
+    return '<div class="ins-tile ' + cls + '"><div class="ins-tile-label">' + label + '</div><div class="ins-tile-val">' + Math.round(v) + unit + '</div><div class="ins-tile-sub">of ' + Math.round(t) + unit + ' · ' + Math.round(ratio * 100) + '%</div></div>';
+  }
+  var html = '<div class="card"><h2>' + (INS.period === 'day' ? 'This day' : 'Daily average') + '</h2><div class="ins-tiles">' +
+    tile('Calories', avg.cal, avg.tcal, '') + tile('Protein', avg.p, avg.tp, 'g') + tile('Carbs', avg.c, avg.tc, 'g') + tile('Fat', avg.f, avg.tf, 'g') + '</div>' +
+    (INS.period !== 'day' ? '<div class="ins-foot">' + (partial ? 'Only part-logged days so far, including today.' : days.length + ' day' + (days.length === 1 ? '' : 's') + ' logged · ' + onTarget + ' on calorie target') + '</div>' : '') + '</div>';
+  // calories chart
+  var buckets = [];
+  if (INS.period === 'day') {
+    MEALS.forEach(function(m){ var c = entries.filter(function(f){ return f.meal === m; }).reduce(function(s, f){ return s + num(f.calories); }, 0); if (c) buckets.push({ label: MEAL_LABELS[m].replace('-workout', ''), v: c, t: null }); });
+  } else if (INS.period === 'year') {
+    for (var mo = 0; mo < 12; mo++) {
+      var ds = days.filter(function(d){ return parseDateStr(d).getMonth() === mo; });
+      buckets.push({ label: new Date(2000, mo, 1).toLocaleDateString('en-GB', {month:'narrow'}),
+        v: ds.length ? ds.reduce(function(s, d){ return s + byDate[d].cal; }, 0) / ds.length : 0,
+        t: ds.length ? ds.reduce(function(s, d){ return s + dayTargetsFor(d).cal; }, 0) / ds.length : 0 });
+    }
+  } else {
+    for (var d = r.start; d <= r.end; d = addDays(d, 1)) {
+      var dd = parseDateStr(d), has = byDate[d] && d <= today;
+      buckets.push({ label: INS.period === 'week' ? dd.toLocaleDateString('en-GB', {weekday:'narrow'}) : (dd.getDate() % 5 === 1 ? '' + dd.getDate() : ''),
+        v: has ? byDate[d].cal : 0, t: has ? dayTargetsFor(d).cal : null });
+    }
+  }
+  var maxV = Math.max.apply(null, buckets.map(function(b){ return Math.max(b.v, b.t || 0); }).concat([1])) * 1.1, tLine = INS.period === 'day' ? 0 : avg.tcal;
+  html += '<div class="card"><h2>' + (INS.period === 'day' ? 'Calories by meal' : (INS.period === 'year' ? 'Average calories by month' : 'Calories by day')) + '</h2>' +
+    '<div class="ins-chart">' + (tLine ? '<div class="ins-target" style="bottom:' + (tLine / maxV * 100).toFixed(1) + '%"><span>Target ' + Math.round(tLine) + '</span></div>' : '') +
+    buckets.map(function(b){
+      var h = b.v / maxV * 100, cls = !b.v ? ' none' : !b.t ? '' : (b.v < b.t * 0.9 ? ' under' : (b.v > b.t * 1.12 ? ' over' : ''));
+      return '<div class="ins-col"><div class="ins-bar' + cls + '" style="height:' + h.toFixed(1) + '%" title="' + Math.round(b.v) + ' kcal"></div><div class="ins-x">' + b.label + '</div></div>';
+    }).join('') + '</div>' +
+    (INS.period === 'day' ? '' : '<div class="ins-legend"><span class="lg ok"></span>On target <span class="lg under"></span>Under <span class="lg over"></span>Over</div>') + '</div>';
+  // target vs actual
+  var rows = [['Calories', avg.cal, avg.tcal, ' kcal'], ['Protein', avg.p, avg.tp, 'g'], ['Carbs', avg.c, avg.tc, 'g'], ['Fat', avg.f, avg.tf, 'g']], worst = null;
+  html += '<div class="card"><h2>Target vs actual' + (INS.period === 'day' ? '' : ' (per day)') + '</h2><div class="tva"><div class="tva-h"><span></span><span>Ate</span><span>Target</span><span>Gap</span></div>' +
+    rows.map(function(x){
+      var gap = x[1] - x[2], pct = x[2] ? gap / x[2] : 0, cls = Math.abs(pct) <= 0.1 ? 'ok' : (gap < 0 ? 'under' : 'over');
+      if (x[0] !== 'Calories' && Math.abs(pct) > 0.1 && (!worst || Math.abs(pct) > Math.abs(worst.pct))) worst = { name: x[0], gap: gap, pct: pct };
+      return '<div class="tva-r ' + cls + '"><span>' + x[0] + '</span><span>' + Math.round(x[1]) + x[3] + '</span><span>' + Math.round(x[2]) + x[3] + '</span><span class="gap">' + (gap >= 0 ? '+' : '−') + Math.abs(Math.round(gap)) + x[3] + '</span></div>';
+    }).join('') + '</div>';
+  if (worst) {
+    var fix = '';
+    if (worst.name === 'Carbs' && worst.gap < 0) fix = foodFix(-worst.gap, CARB_FOODS, 'c', 'g carbs');
+    else if (worst.name === 'Protein' && worst.gap < 0) fix = foodFix(-worst.gap, PROTEIN_FOODS, 'p', 'g protein');
+    else if (worst.name === 'Protein') fix = 'Protein is well covered. You could swap some protein for carbs, e.g. half the egg whites for 50g more oats.';
+    else if (worst.name === 'Fat' && worst.gap > 0) fix = 'Cut back on the highest-fat items below, such as fast food, chocolate or fatty meat.';
+    else if (worst.name === 'Carbs') fix = 'Carbs are above target; fine on training days, trim on rest days.';
+    else fix = 'Fat is low; a handful of nuts or some olive oil would cover it.';
+    html += '<div class="tva-fix"><b>Biggest gap: ' + worst.name.toLowerCase() + ' ' + (worst.gap < 0 ? 'short by ' : 'over by ') + Math.abs(Math.round(worst.gap)) + 'g' + (INS.period === 'day' ? '' : ' a day') + '.</b> ' + fix + '</div>';
+  }
+  html += '</div>';
+  // macro split
+  var tot = { p: 0, c: 0, f: 0, cal: 0 };
+  entries.forEach(function(f){ tot.p += num(f.protein); tot.c += num(f.carbs); tot.f += num(f.fat); tot.cal += num(f.calories); });
+  var mk = tot.p * 4 + tot.c * 4 + tot.f * 9 || 1, tk = num(g.targetProtein) * 4 + num(g.targetCarbs) * 4 + num(g.targetFat) * 9 || 1;
+  function seg(v, t){ return Math.round(v / t * 100); }
+  html += '<div class="card"><h2>Macro split (% of calories)</h2>' +
+    '<div class="ins-split"><span class="sp p" style="width:' + seg(tot.p * 4, mk) + '%"></span><span class="sp c" style="width:' + seg(tot.c * 4, mk) + '%"></span><span class="sp f" style="width:' + seg(tot.f * 9, mk) + '%"></span></div>' +
+    '<div class="ins-split-key"><span><i class="p"></i>Protein ' + seg(tot.p * 4, mk) + '% <em>(target ' + seg(num(g.targetProtein) * 4, tk) + '%)</em></span>' +
+    '<span><i class="c"></i>Carbs ' + seg(tot.c * 4, mk) + '% <em>(target ' + seg(num(g.targetCarbs) * 4, tk) + '%)</em></span>' +
+    '<span><i class="f"></i>Fat ' + seg(tot.f * 9, mk) + '% <em>(target ' + seg(num(g.targetFat) * 9, tk) + '%)</em></span></div></div>';
+  // by meal
+  var mealTot = {}; entries.forEach(function(f){ mealTot[f.meal] = (mealTot[f.meal] || 0) + num(f.calories); });
+  html += '<div class="card"><h2>By meal</h2>' + MEALS.filter(function(m){ return mealTot[m]; }).map(function(m){ return hbar(MEAL_LABELS[m], mealTot[m], tot.cal, Math.round(mealTot[m] / n) + ' kcal/day'); }).join('') + '</div>';
+  // by food type
+  var typeTot = {}, typeLbl = {};
+  entries.forEach(function(f){ var t = foodType(f.description); typeTot[t.key] = (typeTot[t.key] || 0) + num(f.calories); typeLbl[t.key] = t.label; });
+  var typeColors = { alcohol: 'var(--warn)', treats: 'var(--energy)' };
+  html += '<div class="card"><h2>By food type</h2>' + Object.keys(typeTot).sort(function(a, b){ return typeTot[b] - typeTot[a]; }).map(function(k){
+    return hbar(typeLbl[k], typeTot[k], tot.cal, Math.round(typeTot[k] / n) + ' kcal/day', typeColors[k]); }).join('') + '</div>';
+  // foods and what they provided
+  var foods = {};
+  entries.forEach(function(f){
+    var nm = (f.description || '').replace(/\s*\(.*?\)\s*/g, ' ').trim(), k = nm.toLowerCase();
+    var o = foods[k] || (foods[k] = { name: nm, cal: 0, p: 0, c: 0, f: 0, count: 0 });
+    o.cal += num(f.calories); o.p += num(f.protein); o.c += num(f.carbs); o.f += num(f.fat); o.count++;
+  });
+  var list = Object.keys(foods).map(function(k){ return foods[k]; });
+  function sources(key, label, total){
+    var top = list.filter(function(o){ return o[key] > 0; }).sort(function(a, b){ return b[key] - a[key]; }).slice(0, 4);
+    return '<div class="src"><div class="src-h">' + label + ' <span>' + Math.round(total) + 'g total</span></div>' + top.map(function(o){
+      var pct = total ? Math.round(o[key] / total * 100) : 0;
+      return '<div class="src-r"><span class="nm">' + escapeHtml(o.name) + '</span><span class="v">' + Math.round(o[key]) + 'g · ' + pct + '%</span></div><div class="bar thin"><span style="width:' + pct + '%"></span></div>';
+    }).join('') + '</div>';
+  }
+  html += '<div class="card"><h2>Where your macros came from</h2>' + sources('p', 'Protein', tot.p) + sources('c', 'Carbs', tot.c) + sources('f', 'Fat', tot.f) + '</div>';
+  html += '<div class="card"><h2>Foods and what they provided</h2><div class="fx"><div class="fx-h"><span>Food</span><span>kcal</span><span>P</span><span>C</span><span>F</span></div>' +
+    list.sort(function(a, b){ return b.cal - a.cal; }).slice(0, 10).map(function(o){
+      return '<div class="fx-r"><span class="nm">' + escapeHtml(o.name) + (o.count > 1 ? ' <em>×' + o.count + '</em>' : '') + '</span><span>' + Math.round(o.cal) + '</span><span>' + Math.round(o.p) + '</span><span>' + Math.round(o.c) + '</span><span>' + Math.round(o.f) + '</span></div>';
+    }).join('') + '</div><div class="ins-foot">Totals for the period. P, C, F in grams.</div></div>';
+  el.innerHTML = html;
+}
+$('ins-periods').addEventListener('click', function(e){ var b = e.target.closest('button[data-period]'); if (!b) return; INS.period = b.dataset.period; INS.anchor = todayStr(); renderInsights(); });
+$('ins-prev').addEventListener('click', function(){ insShift(-1); });
+$('ins-next').addEventListener('click', function(){ insShift(1); });
+
 // ---------- GOALS ----------
 var formUnits = 'kg';
-['g-name','g-type','g-units','g-current-weight','g-target-weight','g-height','g-height-unit','g-age','g-sex','g-calories','g-protein','g-carbs','g-fat','g-weekly-exercise','g-notes','g-eatback'].forEach(function(id){
+['g-name','g-type','g-units','g-current-weight','g-target-weight','g-height','g-height-unit','g-age','g-sex','g-calories','g-protein','g-carbs','g-fat','g-weekly-exercise','g-notes','g-eatback','g-waist-unit'].forEach(function(id){
   $(id).addEventListener('input', function(){ state.goalsFormTouched = true; });
 });
 ['g-type','g-current-weight','g-height','g-height-unit','g-age','g-sex'].forEach(function(id){ $(id).addEventListener('input', renderSuggestion); });
@@ -972,7 +1136,7 @@ function populateGoalsForm(g){
   $('g-name').value = g.name || ''; $('g-type').value = g.goalType || 'maintain'; $('g-units').value = formUnits;
   $('g-cw-label').textContent = 'Current weight (' + formUnits + ')'; $('g-tw-label').textContent = 'Target weight (' + formUnits + ')';
   $('g-current-weight').value = d(num(g.currentWeight)); $('g-target-weight').value = d(num(g.targetWeight));
-  $('g-height').value = g.height || ''; $('g-height-unit').value = g.heightUnit || 'cm'; $('g-age').value = g.age || ''; $('g-sex').value = g.sex || 'male';
+  $('g-height').value = g.height || ''; $('g-height-unit').value = g.heightUnit || 'cm'; $('g-waist-unit').value = g.waistUnit === 'cm' ? 'cm' : 'in'; $('g-age').value = g.age || ''; $('g-sex').value = g.sex || 'male';
   $('g-calories').value = g.targetCalories || ''; $('g-protein').value = g.targetProtein || ''; $('g-carbs').value = g.targetCarbs || ''; $('g-fat').value = g.targetFat || '';
   $('g-weekly-exercise').value = g.weeklyExerciseGoal || ''; $('g-notes').value = g.notes || ''; $('g-eatback').value = String(num(g.eatBack));
   renderSuggestion();
@@ -984,7 +1148,7 @@ $('goals-form').addEventListener('submit', function(e){
   DB.doc('goals/current').set({
     name: $('g-name').value.trim(), goalType: $('g-type').value, units: formUnits, currentWeight: cur, targetWeight: keep('g-target-weight', state.goals && state.goals.targetWeight),
     startWeight: (state.goals && num(state.goals.startWeight)) || cur, lastAdjustWeek: (state.goals && state.goals.lastAdjustWeek) || '',
-    height: num($('g-height').value), heightUnit: $('g-height-unit').value, age: num($('g-age').value), sex: $('g-sex').value,
+    height: num($('g-height').value), heightUnit: $('g-height-unit').value, waistUnit: $('g-waist-unit').value, age: num($('g-age').value), sex: $('g-sex').value,
     targetCalories: num($('g-calories').value), targetProtein: num($('g-protein').value), targetCarbs: num($('g-carbs').value), targetFat: num($('g-fat').value),
     weeklyExerciseGoal: num($('g-weekly-exercise').value), eatBack: num($('g-eatback').value), notes: $('g-notes').value.trim(), updatedAt: new Date().toISOString()
   });
@@ -1054,6 +1218,7 @@ if (window.FoodSearch) window.FoodSearch.init({
 function renderAll(){
   if (!state.ready) { renderToday(); return; }
   renderToday(); renderFood(); renderExercise(); renderPlan(); renderProgress(); renderQuickAdd(); renderFoodSuggestions(); renderSavedMeals(); renderAway();
+  if ($('view-insights').classList.contains('active')) renderInsights();
 }
 var renderTimer = null;
 function scheduleRender(){ clearTimeout(renderTimer); renderTimer = setTimeout(renderAll, 30); }

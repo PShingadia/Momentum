@@ -75,7 +75,7 @@
           <div class="row2 field">
             <div><label for="food-date">Date</label><input type="date" id="food-date" required></div>
             <div><label for="food-meal">Meal</label>
-              <select id="food-meal"><option value="breakfast">Breakfast</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="snack">Snack</option></select></div>
+              <select id="food-meal"><option value="breakfast">Breakfast</option><option value="preworkout">Pre-workout</option><option value="postworkout">Post-workout</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="snack">Snack</option></select></div>
           </div>
           <div class="field"><label for="food-desc">Description</label>
             <input type="text" id="food-desc" list="food-suggestions" placeholder="e.g. Grilled chicken salad" required autocomplete="off">
@@ -165,7 +165,7 @@
             <input type="number" id="pw-bodyfat" step="0.1" min="0" placeholder="Body fat %" inputmode="decimal">
             <input type="number" id="pw-visceral" step="0.1" min="0" placeholder="Visceral fat" inputmode="decimal">
             <input type="number" id="pw-muscle" step="0.1" min="0" placeholder="Muscle %" inputmode="decimal">
-            <input type="number" id="pw-waist" step="0.1" min="0" placeholder="Waist cm" inputmode="decimal">
+            <input type="number" id="pw-waist" step="0.1" min="0" placeholder="Waist (in)" inputmode="decimal">
             <input type="number" id="pw-sleep" step="0.1" min="0" placeholder="Sleep hours" inputmode="decimal">
             <input type="number" id="pw-steps" step="1" min="0" placeholder="Steps" inputmode="numeric">
           </div>
@@ -186,6 +186,14 @@
   </div>
 
   <!-- GOALS -->
+  <div id="view-insights" class="view">
+    <div class="card">
+      <div class="ins-seg" id="ins-periods"><button type="button" data-period="day">Day</button><button type="button" data-period="week" class="active">Week</button><button type="button" data-period="month">Month</button><button type="button" data-period="year">Year</button></div>
+      <div class="daynav" style="margin:12px 0 0"><button type="button" id="ins-prev" aria-label="Previous">&#8249;</button><div class="label" id="ins-label"></div><button type="button" id="ins-next" aria-label="Next">&#8250;</button></div>
+    </div>
+    <div id="insights-content"></div>
+  </div>
+
   <div id="view-goals" class="view">
     <div class="card">
       <h2>Your goals</h2>
@@ -204,6 +212,10 @@
         <div class="row2 field">
           <div><label for="g-height">Height</label><input type="number" id="g-height" min="0" step="0.1" inputmode="decimal"></div>
           <div><label for="g-height-unit">Height units</label><select id="g-height-unit"><option value="cm">cm</option><option value="in">inches</option></select></div>
+        </div>
+        <div class="row2 field">
+          <div><label for="g-waist-unit">Waist units</label><select id="g-waist-unit"><option value="in">inches</option><option value="cm">cm</option></select></div>
+          <div></div>
         </div>
         <div class="row2 field">
           <div><label for="g-age">Age</label><input type="number" id="g-age" min="0" step="1" inputmode="numeric"></div>
@@ -249,6 +261,7 @@
   <button type="button" data-tab="food"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v8a2 2 0 002 2 2 2 0 002-2V2M8 12v10M16 2c-1.5 1.5-2 3-2 5s.5 3 2 4v11"/></svg><span>Food</span></button>
   <button type="button" data-tab="exercise"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7v10M19 7v10M2 12h3M19 12h3M8 12h8M5 9.5v5M19 9.5v5"/></svg><span>Exercise</span></button>
   <button type="button" data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 6-8M14 6h5v5"/></svg><span>Progress</span></button>
+  <button type="button" data-tab="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Insights</span></button>
   <button type="button" data-tab="goals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Goals</span></button>
 </nav>
 
@@ -265,7 +278,7 @@
     </div>
     <div class="amount-grid" id="ps-grid"></div>
     <div class="row2 field">
-      <div><label for="ps-meal">Meal</label><select id="ps-meal"><option value="breakfast">Breakfast</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="snack">Snack</option></select></div>
+      <div><label for="ps-meal">Meal</label><select id="ps-meal"><option value="breakfast">Breakfast</option><option value="preworkout">Pre-workout</option><option value="postworkout">Post-workout</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="snack">Snack</option></select></div>
       <div><label for="ps-date">Date</label><input type="date" id="ps-date"></div>
     </div>
     <button type="button" class="btn primary block" id="ps-add">Add to log</button>

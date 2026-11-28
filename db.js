@@ -133,6 +133,11 @@ var Store = {
         self.apply(col, id, d); q.push({ col: col, id: id, data: d, at: at }); n++;
       });
     });
+    // optional: documents the backup says were removed since an earlier import
+    Object.keys(obj.deletes || {}).forEach(function(col){
+      if (!/^[a-z]+$/.test(col) || !Array.isArray(obj.deletes[col])) return;
+      obj.deletes[col].forEach(function(id){ if (typeof id !== 'string') return; self.apply(col, id, null); q.push({ col: col, id: id, data: null, at: at }); });
+    });
     this.saveCache(); this.setQueue(q); this.emit();
     return this.flush().then(function(){ return n; });
   }
