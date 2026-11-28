@@ -652,6 +652,7 @@ function renderSavedMeals(){
       (auto ? ' · <span style="color:var(--accent)">logs itself every day</span>' : '') + '</div></div><div class="actions">' +
       '<button type="button" class="btn small' + (auto ? ' primary' : '') + '" data-auto-meal="' + escapeHtml(m.id) + '">' + (auto ? 'Every day ✓' : 'Every day') + '</button>' +
       (auto ? '' : '<button type="button" class="btn small" data-log-meal="' + escapeHtml(m.id) + '">Log</button>') +
+      '<button type="button" class="btn small" data-edit-meal="' + escapeHtml(m.id) + '">Edit</button>' +
       '<button type="button" class="btn danger" data-delete-meal="' + escapeHtml(m.id) + '">×</button></div></div>';
   }).join('');
 }
@@ -660,6 +661,15 @@ $('saved-meals-list').addEventListener('click', function(e){
   if (lb) { var m = state.meals[lb.dataset.logMeal]; if (!m) return; var now = new Date().toISOString();
     (m.items || []).forEach(function(it){ DB.collection('food').add({ date: state.foodDate, meal: it.meal || 'breakfast', description: it.description, calories: num(it.calories), protein: num(it.protein), carbs: num(it.carbs), fat: num(it.fat), loggedAt: now }); });
     showToast(m.name + ' logged.'); return; }
+  var eb = e.target.closest('[data-edit-meal]');
+  if (eb) { var em = state.meals[eb.dataset.editMeal]; if (!em) return;
+    state.editingMealId = eb.dataset.editMeal;
+    state.mealBuilderRows = (em.items || []).map(function(it){ return Object.assign({}, it); });
+    if (!state.mealBuilderRows.length) state.mealBuilderRows = [{ meal: 'breakfast' }];
+    $('meal-name').value = em.name || ''; renderMealBuilderRows();
+    $('meal-builder-form').hidden = false; $('meal-builder-toggle').textContent = 'Cancel';
+    $('meal-builder-form').querySelector('button[type=submit]').textContent = 'Save changes';
+    $('meal-builder-form').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   var ab = e.target.closest('[data-auto-meal]');
   if (ab) { var id = ab.dataset.autoMeal, mm = state.meals[id], on = mm.auto && mm.auto.days && mm.auto.days.length;
     DB.collection('meals').doc(id).update({ auto: on ? null : { days: DAY_KEYS.slice(), start: todayStr() } });
@@ -683,6 +693,7 @@ $('meal-builder-rows').addEventListener('input', function(e){ var t = e.target.c
 $('meal-builder-rows').addEventListener('click', function(e){ var r = e.target.closest('[data-mb-remove]'); if (r) { state.mealBuilderRows.splice(+r.dataset.mbRemove, 1); renderMealBuilderRows(); } });
 $('meal-builder-toggle').addEventListener('click', function(){
   var f = $('meal-builder-form'), show = f.hidden; f.hidden = !show; this.textContent = show ? 'Cancel' : '+ New meal';
+  state.editingMealId = null; f.querySelector('button[type=submit]').textContent = 'Save meal';
   if (show) { state.mealBuilderRows = [{ meal: 'breakfast' }]; renderMealBuilderRows(); }
 });
 $('meal-builder-form').addEventListener('submit', function(e){
@@ -690,8 +701,12 @@ $('meal-builder-form').addEventListener('submit', function(e){
   var name = $('meal-name').value.trim(); if (!name) return;
   var items = state.mealBuilderRows.filter(function(r){ return r.description && num(r.calories) > 0; }).map(function(r){ return { meal: r.meal || 'breakfast', description: r.description, calories: num(r.calories), protein: num(r.protein), carbs: num(r.carbs), fat: num(r.fat) }; });
   if (!items.length) { showToast('Add at least one item with calories.'); return; }
-  DB.collection('meals').doc(slugify(name)).set({ name: name, items: items, createdAt: new Date().toISOString() });
-  $('meal-name').value = ''; state.mealBuilderRows = []; $('meal-builder-form').hidden = true; $('meal-builder-toggle').textContent = '+ New meal'; showToast('Meal saved.');
+  var mid = state.editingMealId || slugify(name), old = state.editingMealId ? (state.meals[mid] || {}) : {};
+  var doc = { name: name, items: items, createdAt: old.createdAt || new Date().toISOString() };
+  if (old.auto) doc.auto = old.auto;
+  DB.collection('meals').doc(mid).set(doc);
+  var wasEdit = !!state.editingMealId; state.editingMealId = null; $('meal-builder-form').querySelector('button[type=submit]').textContent = 'Save meal';
+  $('meal-name').value = ''; state.mealBuilderRows = []; $('meal-builder-form').hidden = true; $('meal-builder-toggle').textContent = '+ New meal'; showToast(wasEdit ? 'Meal updated.' : 'Meal saved.');
 });
 var pasteParsed = [];
 $('paste-preview-btn').addEventListener('click', function(){
