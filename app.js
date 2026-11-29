@@ -226,6 +226,12 @@ function renderHeroGoal(){
 }
 
 // ---------- TODAY ----------
+function rhrBaseline(day){ // median resting heart rate over the 14 days before 'day' (needs 4+ readings)
+  var v = [];
+  for (var i = 1; i <= 14; i++) { var r = state.weighins[addDays(day, -i)]; if (r && num(r.restingHr) > 0) v.push(num(r.restingHr)); }
+  if (v.length < 4) return 0; v.sort(function(a, b){ return a - b; }); var m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+}
 function quickWeighForm(){
   return '<form class="qw-form" id="qw-form"><div class="qw-row"><input type="number" id="qw-weight" step="0.1" min="0" placeholder="Weight ' + wUnit() + '" inputmode="decimal" required>' +
     '<button type="submit" class="btn primary">Save</button></div></form>';
@@ -238,6 +244,10 @@ function sessionActions(s){
 function buildChecklistHtml(p){
   var hour = new Date().getHours(), today = todayStr(), w = p.weighinToday, build = isBuildGoal(p.goalType), items = [];
   items.push({ label: 'Weigh in', done: !!w, msg: w ? wTxt(num(w.weightKg)) + ' logged.' : 'First thing, after the bathroom, before food.', custom: w ? '' : quickWeighForm() });
+  var rh = w && num(w.restingHr) > 0 ? num(w.restingHr) : 0, rb = rhrBaseline(today);
+  items.push({ label: 'Resting heart rate', done: !!rh,
+    msg: rh ? rh + ' bpm logged' + (rb ? (rh >= rb + 5 ? '. That’s ' + Math.round(rh - rb) + ' above your usual ' + Math.round(rb) + ': take it easier today if you feel run down.' : ' (your usual is about ' + Math.round(rb) + ').') : '.') : 'On waking, sitting up, before coffee. Use your heart rate app.',
+    custom: rh ? '' : '<form class="qw-form" data-quick-field="restingHr"><div class="qw-row"><input type="number" step="1" min="30" max="120" placeholder="Resting HR (bpm)" inputmode="numeric"><button type="submit" class="btn primary">Save</button></div></form>' });
   if (weekIdx(today) === 0) {
     var waistLogged = p.weekWeighins.some(function(x){ return x.waistCm; });
     items.push({ label: 'Measure your waist', done: waistLogged,
@@ -379,6 +389,11 @@ function analyzeWeek(){
   for (var k = 0; k < 7; k++) { var w = state.weighins[addDays(today, -k)]; if (w) { wc++; if (num(w.sleepHours) > 0) sl.push(num(w.sleepHours)); } }
   if (sl.length >= 3) { var sa = sl.reduce(function(a, b){ return a + b; }, 0) / sl.length;
     if (sa < 7) flags.push({ sev: (7 - sa) / 7 * 1.5, title: 'Sleep is short', evidence: 'Averaging ' + sa.toFixed(1) + ' hours over ' + sl.length + ' nights.', fix: 'Lights out 30 minutes earlier this week.', why: 'Muscle repair and appetite control both depend on 7+ hours.' }); }
+  var rN = null; for (var q = 0; q < 2 && !rN; q++) { var rw = state.weighins[addDays(today, -q)]; if (rw && num(rw.restingHr) > 0) rN = { v: num(rw.restingHr), d: addDays(today, -q) }; }
+  if (rN) { var rB = rhrBaseline(rN.d);
+    if (rB && rN.v >= rB + 5) flags.push({ sev: 0.9 + (rN.v - rB - 5) * 0.1, title: 'Resting heart rate is up', evidence: rN.v + ' bpm ' + (rN.d === today ? 'this morning' : 'yesterday') + ' vs your usual ' + Math.round(rB) + ' bpm.',
+      fix: 'Swap today’s hardest session for an easy walk, drink more water and get to bed earlier. If it stays up for 3+ days or you feel unwell, rest.', why: 'A raised morning heart rate often means poor sleep, stress, illness coming on or not recovering from training.' });
+    else if (rB && rN.v <= rB - 2) wins.push('Resting heart rate ' + rN.v + ' bpm, below your usual ' + Math.round(rB) + '.'); }
   if (wc < 3) flags.push({ sev: 0.12, title: 'Weigh in more often', evidence: wc + ' weigh-in' + (wc === 1 ? '' : 's') + ' in the last 7 days.', fix: 'Weigh in each morning after the bathroom, before food. It takes ten seconds.', why: 'Daily readings make the weekly trend reliable, so target changes are based on fact.' });
   var a7 = weightAvgEnding(today, 7), b7 = weightAvgEnding(addDays(today, -21), 7);
   if (a7.n >= 3 && b7.n >= 3) {
@@ -475,6 +490,7 @@ document.addEventListener('submit', function(e){
   } else if (f.dataset && f.dataset.quickField) {
     e.preventDefault();
     var val = num(f.querySelector('input').value); if (!val) return;
+    if (f.dataset.quickField === 'restingHr' && (val < 30 || val > 120)) { showToast('That doesn’t look like a resting heart rate (30–120 bpm).'); return; }
     var d = todayStr(), data = Object.assign({}, state.weighins[d] || {}, { date: d }); data[f.dataset.quickField] = f.dataset.quickField === 'waistCm' ? Math.round(zToCm(val) * 10) / 10 : val;
     DB.collection('weighins').doc(d).set(data); showToast('Saved.');
   }
@@ -1004,7 +1020,7 @@ function renderProgress(){
   $('pw-weight-label').textContent = 'Weight (' + wUnit() + ')'; $('pw-waist').placeholder = 'Waist (' + zUnit() + ')';
   $('progress-weight-chart').innerHTML = buildWeightChart();
   $('progress-road').innerHTML = buildRoadHtml();
-  $('progress-mini-charts').innerHTML = [{f:'waistCm', l:'Waist (' + zUnit() + ')'}, {f:'bodyFatPct', l:'Body fat %'}, {f:'skeletalMusclePct', l:'Skeletal muscle %'}].map(function(m){
+  $('progress-mini-charts').innerHTML = [{f:'waistCm', l:'Waist (' + zUnit() + ')'}, {f:'bodyFatPct', l:'Body fat %'}, {f:'skeletalMusclePct', l:'Skeletal muscle %'}, {f:'restingHr', l:'Resting heart rate (bpm)'}].map(function(m){
     var ch = buildMiniChart(m.f); return ch ? '<div class="card mini-chart-card"><h3>' + m.l + '</h3>' + ch + '</div>' : ''; }).join('');
   var today = todayStr(), tw = startOfWeek(today), thisD = datesInRange(tw, weekIdx(today) + 1), lastD = datesInRange(addDays(tw, -7), 7);
   var foodD = thisD.filter(function(d){ return d !== today; }); if (!foodD.length) foodD = thisD;
@@ -1026,10 +1042,10 @@ $('pw-form').addEventListener('submit', function(e){
   e.preventDefault();
   var d = $('pw-date').value || todayStr(), w = num($('pw-weight').value); if (!w) return;
   var data = Object.assign({}, state.weighins[d] || {}, { date: d, weightKg: +wToKg(w).toFixed(2), loggedAt: new Date().toISOString() });
-  [['pw-bodyfat','bodyFatPct'],['pw-visceral','visceralFat'],['pw-muscle','skeletalMusclePct'],['pw-waist','waistCm'],['pw-sleep','sleepHours'],['pw-steps','steps']].forEach(function(p){ if ($(p[0]).value) data[p[1]] = p[1] === 'waistCm' ? Math.round(zToCm(num($(p[0]).value)) * 10) / 10 : num($(p[0]).value); });
+  [['pw-bodyfat','bodyFatPct'],['pw-visceral','visceralFat'],['pw-muscle','skeletalMusclePct'],['pw-waist','waistCm'],['pw-sleep','sleepHours'],['pw-steps','steps'],['pw-rhr','restingHr']].forEach(function(p){ if ($(p[0]).value) data[p[1]] = p[1] === 'waistCm' ? Math.round(zToCm(num($(p[0]).value)) * 10) / 10 : num($(p[0]).value); });
   if ($('pw-note').value.trim()) data.note = $('pw-note').value.trim();
   DB.collection('weighins').doc(d).set(data);
-  ['pw-weight','pw-bodyfat','pw-visceral','pw-muscle','pw-waist','pw-sleep','pw-steps','pw-note'].forEach(function(i){ $(i).value = ''; });
+  ['pw-weight','pw-bodyfat','pw-visceral','pw-muscle','pw-waist','pw-sleep','pw-steps','pw-rhr','pw-note'].forEach(function(i){ $(i).value = ''; });
   $('pw-date').value = todayStr(); showToast('Weigh-in saved.');
 });
 
@@ -1324,7 +1340,7 @@ function coachSummary(){
     foodOn(dd).forEach(function(f){ foods.push({ date: dd, meal: f.meal, food: f.description, kcal: r1(f.calories), protein: r1(f.protein), carbs: r1(f.carbs), fat: r1(f.fat), auto: !!f.auto }); }); }
   var weighins = Object.keys(state.weighins).filter(function(d){ return d >= addDays(t, -56); }).sort().map(function(d){
     var w = state.weighins[d], o = { date: d };
-    ['weightKg','waistCm','bodyFatPct','visceralFat','skeletalMusclePct','sleepHours','steps'].forEach(function(k){ if (num(w[k])) o[k] = num(w[k]); });
+    ['weightKg','waistCm','bodyFatPct','visceralFat','skeletalMusclePct','sleepHours','steps','restingHr'].forEach(function(k){ if (num(w[k])) o[k] = num(w[k]); });
     return o; });
   var next7 = [];
   for (var k = 0; k <= 7; k++) { var nd = addDays(t, k); next7.push({ date: nd, day: DAY_KEYS[weekdayMon0(nd)], sessions: sessionsOn(nd).map(function(s){ return s.type; }), away: isAway(nd) }); }
