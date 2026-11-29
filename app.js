@@ -79,7 +79,7 @@ function getExerciseIcon(type){
   if (/run/.test(t)) return ICONS.run;
   if (/cycl|bike|ride/.test(t)) return ICONS.cycle;
   if (/walk|hike/.test(t)) return ICONS.walk;
-  if (/back|arm|leg|chest|shoulder|strength|gym|lift/.test(t)) return ICONS.strength;
+  if (/back|arm|leg|chest|shoulder|strength|gym|lift|upper|lower|full ?body|push|pull|core|weights/.test(t)) return ICONS.strength;
   return ICONS.activity;
 }
 function getMealIcon(m){ return ICONS[m] || (m === 'preworkout' ? ICONS.breakfast : m === 'postworkout' ? (ICONS.strength || ICONS.snack) : ICONS.snack); }
@@ -244,7 +244,8 @@ function sessionActions(s){
 }
 function buildChecklistHtml(p){
   var hour = new Date().getHours(), today = todayStr(), w = p.weighinToday, build = isBuildGoal(p.goalType), items = [];
-  items.push({ label: 'Weigh in', done: !!w, msg: w ? wTxt(num(w.weightKg)) + ' logged.' : 'First thing, after the bathroom, before food.', custom: w ? '' : quickWeighForm() });
+  var wk = w && num(w.weightKg) > 0;
+  items.push({ label: 'Weigh in', done: wk, msg: wk ? wTxt(num(w.weightKg)) + ' logged.' : 'First thing, after the bathroom, before food.', custom: wk ? '' : quickWeighForm() });
   var rh = w && num(w.restingHr) > 0 ? num(w.restingHr) : 0, rb = rhrBaseline(today);
   items.push({ label: 'Resting heart rate', done: !!rh,
     msg: rh ? rh + ' bpm logged' + (rb ? (rh >= rb + 5 ? '. That’s ' + Math.round(rh - rb) + ' above your usual ' + Math.round(rb) + ': take it easier today if you feel run down.' : ' (your usual is about ' + Math.round(rb) + ').') : '.') : 'On waking, sitting up, before coffee. Use your heart rate app.',
@@ -559,7 +560,8 @@ function renderFood(){
   $('food-copy-day').innerHTML = (notToday && entries.some(function(f){ return !f.auto; })) ? '<button type="button" class="btn block" id="copy-day-btn" style="margin-top:10px">Copy this day to today</button>' : '';
   if (isAway(state.foodDate)) $('food-copy-day').innerHTML += '<p class="hint">You’re marked as away on this day, so automatic meals are paused.</p>';
   if (!entries.length) { el.innerHTML = '<div class="empty" style="padding:20px 8px">Nothing logged for this day yet. Add food below.</div>'; return; }
-  var html = '';
+  var html = '', setGroups = {}, setLast = {};
+  MEALS.forEach(function(meal){ entries.forEach(function(f){ if (f.auto && f.meal === meal) { (setGroups[f.mealId] = setGroups[f.mealId] || []).indexOf(meal) < 0 && setGroups[f.mealId].push(meal); setLast[f.mealId] = meal; } }); });
   MEALS.forEach(function(meal){
     var items = entries.filter(function(f){ return f.meal === meal; }); if (!items.length) return;
     var mc = items.reduce(function(s, f){ return s + num(f.calories); }, 0), autoIds = {};
@@ -570,7 +572,9 @@ function renderFood(){
         '<div class="sub">' + (f.auto ? 'Auto · ' : '') + [Math.round(num(f.protein)) + 'g P', Math.round(num(f.carbs)) + 'g C', Math.round(num(f.fat)) + 'g F'].join(' · ') + '</div></div></div>' +
         '<div class="nums">' + Math.round(num(f.calories)) + ' kcal</div><button type="button" class="btn danger" data-delete-food="' + escapeHtml(f.id) + '">' + (f.auto ? 'Skip' : 'Remove') + '</button></div>';
     });
-    Object.keys(autoIds).forEach(function(mid){ html += '<button type="button" class="btn small" data-skip-meal="' + escapeHtml(mid) + '" style="margin-top:6px">Didn’t have ' + escapeHtml((autoIds[mid] || 'this meal').toLowerCase()) + ' today</button>'; });
+    Object.keys(autoIds).forEach(function(mid){ if (setLast[mid] !== meal) return; var gs = setGroups[mid] || [meal];
+      html += '<button type="button" class="btn small meal-skip" data-skip-meal="' + escapeHtml(mid) + '">Didn’t have ' + escapeHtml((autoIds[mid] || 'this meal').toLowerCase()) + ' today' +
+        (gs.length > 1 ? ' <span>(' + gs.map(function(g){ return MEAL_LABELS[g].toLowerCase(); }).join(' + ') + ')</span>' : '') + '</button>'; });
     if (notToday && items.some(function(f){ return !f.auto; })) html += '<button type="button" class="btn small" data-copy-meal="' + meal + '" style="margin-top:6px">Copy ' + MEAL_LABELS[meal].toLowerCase() + ' to today</button>';
     html += '</div>';
   });
@@ -826,20 +830,42 @@ function renderExercise(){
   var done = items.filter(function(x){ return x.date <= today; }), goal = state.goals ? num(state.goals.weeklyExerciseGoal) : 0;
   var mins = done.reduce(function(s, x){ return s + num(x.durationMin); }, 0);
   $('exercise-summary').innerHTML = '<div class="ring-stat"><div class="num">' + distinctDates(done) + (goal ? ' / ' + goal : '') + '</div><div class="label">days trained · ' + mins + ' min</div></div>' +
-    '<p class="hint">Sessions come from your routine automatically and count as done once the day arrives. Tap <b>Move</b> to change the day, or <b>Skip</b> if you miss one.</p>';
+    '<p class="hint">Sessions come from your routine and count as done once the day arrives. Tap a session to edit it, or <b>⋯</b> to move or skip it.</p>';
   if (!items.length) { $('exercise-list').innerHTML = '<div class="empty" style="padding:16px 8px">No sessions this week.</div>'; return; }
-  $('exercise-list').innerHTML = items.map(function(x){
-    var future = x.date > today, sets = (x.sets || []).map(function(s){ return escapeHtml(s.exercise) + ' ' + num(s.weightKg) + 'kg×' + num(s.reps); }).join(', ');
-    var tag = future ? 'Planned' : (x.virtual ? 'Done · from routine' : 'Done');
-    return '<div class="entry' + (future ? ' planned' : '') + '" data-edit-ex="' + escapeHtml(x.id) + '"><div class="desc">' + getExerciseIcon(x.type) + '<div class="desc-text">' + escapeHtml(x.type) +
-      '<div class="sub">' + friendlyDate(x.date) + ' · ' + tag + (x.notes && x.notes !== 'From routine' ? ' · ' + escapeHtml(x.notes) : '') + (sets ? '<br>' + sets : '') + '</div>' +
-      '<div class="btn-row" style="margin-top:6px"><button type="button" class="btn small" data-move="' + escapeHtml(x.id) + '">Move</button><button type="button" class="btn small" data-skip="' + escapeHtml(x.id) + '">' + (x.virtual ? 'Skip' : 'Remove') + '</button></div></div></div>' +
-      '<div class="nums">' + num(x.durationMin) + ' min' + (num(x.caloriesBurned) ? '<br>' + Math.round(x.caloriesBurned) + ' kcal' : '') + '</div></div>';
-  }).join('');
+  function rank(x){ var t = (x.type || '').toLowerCase();
+    if ((x.sets || []).length || /back|arm|leg|chest|shoulder|strength|gym|lift|weight|core|abs|push|pull|upper|lower|full ?body|glute|squat|deadlift|bench/.test(t)) return 0;
+    if (/run|jog|cycl|bike|ride|walk|hike|swim|row|cardio|spin|elliptical/.test(t)) return 1; return 2; }
+  var html = '';
+  for (var di = 0; di < 7; di++) {
+    var d = addDays(ws, di), day = items.filter(function(x){ return x.date === d; })
+      .sort(function(a, b){ return rank(a) - rank(b) || String(a.type).localeCompare(String(b.type)); });
+    var dt = parseDateStr(d), long = dt.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    var name = d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : d === addDays(today, -1) ? 'Yesterday' : dt.toLocaleDateString('en-GB', { weekday: 'long' });
+    var dm = day.reduce(function(s, x){ return s + num(x.durationMin); }, 0), dk = day.reduce(function(s, x){ return s + num(x.caloriesBurned); }, 0);
+    var cls = 'exday' + (d === today ? ' today' : '') + (d > today ? ' future' : '') + (!day.length ? ' rest' : '');
+    html += '<section class="' + cls + '"><div class="exday-head"><b>' + name + '</b>' +
+      '<div class="exday-tot">' + long + ' · ' + (day.length ? day.length + ' session' + (day.length === 1 ? '' : 's') + ' · ' + dm + ' min' + (dk ? ' · ' + Math.round(dk) + ' kcal' : '') : 'Rest day') + '</div></div>';
+    html += day.map(function(x){
+      var future = x.date > today, id = escapeHtml(x.id), sets = (x.sets || []).map(function(s){ return escapeHtml(s.exercise) + ' ' + num(s.weightKg) + 'kg × ' + num(s.reps); }).join(' · ');
+      var note = x.notes && x.notes !== 'From routine' ? escapeHtml(String(x.notes).replace(/^Milestone \(GPX\): /, 'Milestone · ').replace(/^Milestone: /, 'Milestone · ')) : '';
+      var sub = [future ? 'Planned' : '', note, sets].filter(Boolean).join(' · ');
+      return '<div class="exrow' + (future ? ' planned' : '') + '" data-edit-ex="' + id + '"><span class="exic">' + getExerciseIcon(x.type) + '</span>' +
+        '<div class="exmain"><div class="exname">' + escapeHtml(x.type) + (future ? '' : '<span class="exok" aria-label="Done">✓</span>') + '</div>' + (sub ? '<div class="exsub">' + sub + '</div>' : '') + '</div>' +
+        '<div class="exnums">' + num(x.durationMin) + ' min' + (num(x.caloriesBurned) ? '<small>' + Math.round(x.caloriesBurned) + ' kcal</small>' : '') + '</div>' +
+        '<button type="button" class="exmore" data-exmenu="' + id + '" aria-label="Options for ' + escapeHtml(x.type) + '" aria-expanded="false">⋯</button></div>' +
+        '<div class="exmenu" data-exmenu-for="' + id + '" hidden><button type="button" data-move="' + id + '">Move to another day</button>' +
+        '<button type="button" class="' + (x.virtual ? '' : 'danger') + '" data-skip="' + id + '">' + (x.virtual ? 'Skip this one' : 'Remove') + '</button></div>';
+    }).join('') + '</section>';
+  }
+  $('exercise-list').innerHTML = html;
 }
 $('ex-week-prev').addEventListener('click', function(){ state.exWeekStart = addDays(state.exWeekStart || startOfWeek(todayStr()), -7); renderExercise(); });
 $('ex-week-next').addEventListener('click', function(){ state.exWeekStart = addDays(state.exWeekStart || startOfWeek(todayStr()), 7); renderExercise(); });
 $('exercise-list').addEventListener('click', function(e){
+  var mb = e.target.closest('[data-exmenu]');
+  if (mb) { var m = document.querySelector('[data-exmenu-for="' + mb.dataset.exmenu + '"]'), open = m && m.hidden;
+    document.querySelectorAll('.exmenu').forEach(function(x){ x.hidden = true; }); document.querySelectorAll('.exmore').forEach(function(x){ x.setAttribute('aria-expanded', 'false'); });
+    if (m && open) { m.hidden = false; mb.setAttribute('aria-expanded', 'true'); } return; }
   if (e.target.closest('button')) return;
   var row = e.target.closest('[data-edit-ex]'); if (row) startEditExercise(row.dataset.editEx);
 });
@@ -1070,7 +1096,10 @@ function renderProgress(){
   $('progress-weight-chart').innerHTML = buildWeightChart();
   $('progress-road').innerHTML = buildRoadHtml();
   $('progress-mini-charts').innerHTML = [{f:'waistCm', l:'Waist (' + zUnit() + ')'}, {f:'bodyFatPct', l:'Body fat %'}, {f:'skeletalMusclePct', l:'Skeletal muscle %'}, {f:'restingHr', l:'Resting heart rate (bpm)'}].map(function(m){
-    var ch = buildMiniChart(m.f); return ch ? '<div class="card mini-chart-card"><h3>' + m.l + '</h3>' + ch + '</div>' : ''; }).join('');
+    var ch = buildMiniChart(m.f); if (!ch) return '';
+    var c = lineChart(m.f, 56, 68, m.f === 'waistCm' ? zDisp : function(v){ return v; }), first = c.vals[0].v, last = c.vals[c.vals.length - 1].v, dp = m.f === 'restingHr' ? 0 : 1, d = last - first;
+    var good = m.f === 'skeletalMusclePct' ? d > 0 : d < 0, wks = Math.max(1, Math.round((c.vals[c.vals.length - 1].i - c.vals[0].i) / 7));
+    return '<div class="card mini-chart-card"><div class="mc-head"><h3>' + m.l + '</h3><div class="mc-val">' + last.toFixed(dp) + (Math.abs(d) >= Math.pow(10, -dp) ? '<small class="' + (good ? 'good' : 'bad') + '">' + (d > 0 ? '+' : '−') + Math.abs(d).toFixed(dp) + ' in ' + wks + ' wk' + (wks === 1 ? '' : 's') + '</small>' : '<small>steady</small>') + '</div></div>' + ch + '</div>'; }).join('');
   var today = todayStr(), tw = startOfWeek(today), thisD = datesInRange(tw, weekIdx(today) + 1), lastD = datesInRange(addDays(tw, -7), 7);
   var foodD = thisD.filter(function(d){ return d !== today; }); if (!foodD.length) foodD = thisD;
   var wT = avgWeighinField(thisD, 'weightKg'), wL = avgWeighinField(lastD, 'weightKg'), zT = avgWeighinField(thisD, 'waistCm'), zL = avgWeighinField(lastD, 'waistCm');
@@ -1588,7 +1617,7 @@ function buildCoachCardHtml(){
   else if (COACH.error && COACH.error.code === 'not_configured') html += '<p class="hint" style="margin:0 0 10px">' + escapeHtml(COACH.error.message) + '</p>';
   else html += '<p class="hint" style="margin:0 0 10px">A personal-trainer review of yesterday and the one thing to focus on today.</p><button type="button" class="btn primary block" id="coach-checkin">Get today’s check-in</button>';
   if (COACH.error && COACH.error.code !== 'not_configured' && !has && COACH.busy !== 'checkin') html += '<p class="hint" style="color:var(--warn)">' + escapeHtml(COACH.error.message) + '</p>';
-  html += '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn" data-coach-talk>🎙 Talk</button><button type="button" class="btn" data-coach-open>Ask your coach</button><button type="button" class="btn" data-coach-photo>Log from photo</button></div>' +
+  html += '<div class="coach-actions"><button type="button" class="btn" data-coach-open>💬 Ask</button><button type="button" class="btn" data-coach-talk>🎙 Talk</button><button type="button" class="btn" data-coach-photo>📷 Photo</button></div>' +
     '<p class="hint" style="margin:8px 0 0">' + coachUsageText() + '</p></div>';
   return html;
 }
