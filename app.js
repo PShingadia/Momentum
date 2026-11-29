@@ -13,6 +13,7 @@ var DEFAULT_SESSION_MIN = 90;
 var GOAL_LABELS = {lose:'Lean Cut', maintain:'Maintain', recomp:'Lean Build', gain:'Muscle Build', fitness:'Fitness'};
 
 var state = {
+  foodpacks: {},
   db: null, ready: false, goals: null, food: [], exercise: [], plan: null, weighins: {}, foods: {}, meals: {}, skips: {}, away: {}, coach: {},
   foodDate: todayStr(), editingFoodId: null, editingAuto: null, editingExerciseId: null, editingVirtual: null,
   pendingDeletes: {}, foodBase: null, mealBuilderRows: [], exSetsRows: [], exWeekStart: null, reportText: '', goalsFormTouched: false
@@ -628,7 +629,9 @@ $('food-form').addEventListener('submit', function(e){
 $('food-desc').addEventListener('input', function(){
   var v = this.value.trim().toLowerCase(), match = null;
   Object.keys(state.foods).forEach(function(id){ if ((state.foods[id].name || '').toLowerCase() === v) match = state.foods[id]; });
-  state.foodBase = match ? { cal: num(match.calories), p: num(match.protein), c: num(match.carbs), f: num(match.fat) } : null;
+  if (match) state.foodBase = { cal: num(match.calories), p: num(match.protein), c: num(match.carbs), f: num(match.fat) };
+  else { var h = v && foodCandidates($('food-date').value || todayStr(), $('food-meal').value).filter(function(c){ return c.name.toLowerCase() === v; })[0];
+    state.foodBase = h ? { cal: h.mac.cal, p: h.mac.p, c: h.mac.c, f: h.mac.f } : null; }
   applyServings();
 });
 function applyServings(){
@@ -645,7 +648,53 @@ $('food-save-star').addEventListener('click', function(){
   var name = $('food-desc').value.trim(); if (!name) { showToast('Add a description first.'); return; }
   saveFavourite({ name: name, calories: $('food-cal').value, protein: $('food-protein').value, carbs: $('food-carbs').value, fat: $('food-fat').value }); showToast('Saved to favourites.');
 });
-function renderFoodSuggestions(){ $('food-suggestions').innerHTML = Object.keys(state.foods).map(function(id){ return '<option value="' + escapeHtml(state.foods[id].name) + '">'; }).join(''); }
+function renderFoodSuggestions(){ if (document.activeElement === $('food-desc')) showFoodSugg(); }
+/* ---- Food suggestions: your frequent foods, favourites and trip foods, with macros ---- */
+function packActive(p, date){ if (!p) return false; if (!p.from && !p.to) return true; return (!p.from || date >= addDays(p.from, -1)) && (!p.to || date <= addDays(p.to, 1)); }
+function foodCandidates(date, meal){
+  var m = {}, since = addDays(date, -120), recent = addDays(date, -7);
+  function key(n){ return String(n || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+  function get(n){ var k = key(n); if (!k) return null; return m[k] || (m[k] = { name: String(n).trim(), count: 0, meals: {}, fav: false, uses: 0, pack: '', mac: null, last: '' }); }
+  state.food.forEach(function(f){ // newest first, so the first one seen gives the latest macros
+    if (!f.description || f.date < since || f.date > date || state.pendingDeletes[f.id]) return; var c = get(f.description); if (!c) return;
+    c.count++; c.meals[f.meal] = (c.meals[f.meal] || 0) + 1; if (!c.last) c.last = f.date;
+    if (!c.mac) c.mac = { cal: num(f.calories), p: num(f.protein), c: num(f.carbs), f: num(f.fat) };
+  });
+  Object.keys(state.foods).forEach(function(id){ var x = state.foods[id], c = get(x.name); if (!c) return;
+    c.fav = true; c.uses = num(x.useCount); c.mac = { cal: num(x.calories), p: num(x.protein), c: num(x.carbs), f: num(x.fat) }; if (x.servingLabel) c.serving = x.servingLabel; });
+  Object.keys(state.foodpacks || {}).forEach(function(id){ var p = state.foodpacks[id]; if (!packActive(p, date)) return;
+    (p.items || []).forEach(function(it){ var c = get(it.name); if (!c) return; c.pack = p.name || 'Trip';
+      if (!c.mac) c.mac = { cal: num(it.calories), p: num(it.protein), c: num(it.carbs), f: num(it.fat) }; }); });
+  return Object.keys(m).map(function(k){ var c = m[k]; c.score = Math.min(c.count, 20) + (c.fav ? 3 + Math.min(c.uses, 20) * 0.4 : 0) + (c.pack ? 4 : 0)
+    + (c.meals[meal] ? 2 + Math.min(c.meals[meal], 10) * 0.5 : 0) + (c.last && c.last >= recent ? 2 : 0); return c; }).filter(function(c){ return c.mac; });
+}
+var FS = { list: [] };
+function showFoodSugg(){
+  var box = $('food-sugg'), q = $('food-desc').value.trim().toLowerCase(), date = $('food-date').value || state.foodDate || todayStr(), meal = $('food-meal').value;
+  var all = foodCandidates(date, meal), toks = q.split(/\s+/).filter(Boolean), list;
+  if (toks.length) list = all.filter(function(c){ var n = c.name.toLowerCase(); return toks.every(function(t){ return n.indexOf(t) >= 0; }); })
+    .map(function(c){ var n = c.name.toLowerCase(); c.rank = c.score + (n.indexOf(q) === 0 ? 6 : 0) + (n === q ? 10 : 0); return c; })
+    .sort(function(a, b){ return b.rank - a.rank; }).slice(0, 8);
+  else list = all.sort(function(a, b){ return b.score - a.score; }).slice(0, 8);
+  FS.list = list;
+  if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
+  var mealName = { breakfast: 'breakfast', preworkout: 'pre-workout', postworkout: 'post-workout', lunch: 'lunch', dinner: 'dinner', snack: 'a snack' }[meal] || meal;
+  box.innerHTML = '<div class="fs-h">' + (toks.length ? 'Matching foods' : 'Your usual foods for ' + escapeHtml(mealName)) + '</div>' + list.map(function(c, i){
+    var tags = (c.fav ? '<span class="tag">★</span>' : '') + (c.pack ? '<span class="tag trip">' + escapeHtml(c.pack) + '</span>' : '');
+    var info = Math.round(c.mac.cal) + ' kcal · ' + Math.round(c.mac.p) + 'P ' + Math.round(c.mac.c) + 'C ' + Math.round(c.mac.f) + 'F' + (c.count ? ' · eaten ' + c.count + '×' : '');
+    return '<button type="button" role="option" data-fs="' + i + '">' + escapeHtml(c.name) + tags + '<small>' + info + '</small></button>'; }).join('');
+  box.hidden = false;
+}
+function hideFoodSugg(){ $('food-sugg').hidden = true; }
+function pickFoodSugg(i){ var c = FS.list[i]; if (!c) return;
+  $('food-desc').value = c.name; $('food-servings').value = 1; state.foodBase = { cal: c.mac.cal, p: c.mac.p, c: c.mac.c, f: c.mac.f }; applyServings(); hideFoodSugg(); $('food-desc').blur(); }
+$('food-desc').addEventListener('focus', showFoodSugg);
+$('food-desc').addEventListener('input', showFoodSugg);
+$('food-desc').addEventListener('blur', function(){ setTimeout(hideFoodSugg, 250); });
+$('food-desc').addEventListener('keydown', function(e){ if (e.key === 'Escape') hideFoodSugg(); });
+$('food-sugg').addEventListener('pointerdown', function(e){ e.preventDefault(); });
+$('food-sugg').addEventListener('click', function(e){ var b = e.target.closest('[data-fs]'); if (b) pickFoodSugg(+b.dataset.fs); });
+document.addEventListener('click', function(e){ if (!e.target.closest('.fs-wrap')) hideFoodSugg(); });
 function renderQuickAdd(){
   var el = $('quick-add-chips'), arr = Object.keys(state.foods).map(function(id){ return Object.assign({ id: id }, state.foods[id]); });
   arr.sort(function(a, b){ return num(b.useCount) - num(a.useCount); });
@@ -1265,13 +1314,21 @@ $('goals-form').addEventListener('submit', function(e){
 // ---------- away / holidays ----------
 var awayCard = document.createElement('div'); awayCard.className = 'card'; awayCard.id = 'away-card';
 $('view-goals').insertBefore(awayCard, $('account-card'));
+function renderPacksHtml(){
+  var ids = Object.keys(state.foodpacks || {}), t = todayStr();
+  return '<h3 style="margin:22px 0 4px">Trip foods</h3><p class="subhead">Local foods and hotel breakfasts with typical calories and macros. They show in Food › Manual suggestions (tagged) around your trip dates. Ask the coach, e.g. “Add Polish foods for my trip 12–19 Dec”.</p>' +
+    (ids.length ? ids.map(function(id){ var p = state.foodpacks[id], when = p.from || p.to ? shortDate(p.from || p.to) + ' – ' + shortDate(p.to || p.from) : 'No dates: always shown';
+      var st = packActive(p, t) ? ' · showing now' : (p.from && p.from > t ? ' · shows from ' + shortDate(addDays(p.from, -1)) : ' · trip over');
+      return '<div class="acct-row"><div>' + escapeHtml(p.name || 'Trip') + ' · ' + (p.items || []).length + ' foods<small>' + when + st + '</small></div><button type="button" class="btn danger" data-del-pack="' + escapeHtml(id) + '">Remove</button></div>'; }).join('')
+     : '<div class="loading-note" style="text-align:left">No trip foods yet.</div>');
+}
 function renderAway(){
   var list = Object.keys(state.away).map(function(id){ return Object.assign({ id: id }, state.away[id]); }).sort(function(a, b){ return a.from < b.from ? -1 : 1; })
     .filter(function(a){ return a.to >= addDays(todayStr(), -30); });
   awayCard.innerHTML = '<h2>Away &amp; holidays</h2><p class="subhead">Pauses your automatic meals and routine sessions for these dates.</p>' +
     (list.length ? list.map(function(a){ return '<div class="acct-row"><div>' + escapeHtml(a.label || 'Away') + '<small>' + shortDate(a.from) + ' – ' + shortDate(a.to) + '</small></div><button type="button" class="btn danger" data-del-away="' + escapeHtml(a.id) + '">Remove</button></div>'; }).join('') : '') +
     '<div class="row2 field" style="margin-top:10px"><div><label for="away-from">From</label><input type="date" id="away-from" value="' + todayStr() + '"></div><div><label for="away-to">To</label><input type="date" id="away-to" value="' + addDays(todayStr(), 6) + '"></div></div>' +
-    '<div class="field"><label for="away-label">Label</label><input type="text" id="away-label" placeholder="e.g. Holiday in Spain"></div><button type="button" class="btn block" id="away-add">Add away dates</button>';
+    '<div class="field"><label for="away-label">Label</label><input type="text" id="away-label" placeholder="e.g. Holiday in Spain"></div><button type="button" class="btn block" id="away-add">Add away dates</button>' + renderPacksHtml();
 }
 awayCard.addEventListener('click', function(e){
   if (e.target.closest('#away-add')) {
@@ -1279,6 +1336,9 @@ awayCard.addEventListener('click', function(e){
     DB.collection('away').add({ from: f, to: t, label: $('away-label').value.trim() }); showToast('Away dates added. Automatic meals and sessions are paused.'); return;
   }
   var d = e.target.closest('[data-del-away]'); if (d) DB.collection('away').doc(d.dataset.delAway).delete();
+  var dp = e.target.closest('[data-del-pack]'); if (dp) { var pk = state.foodpacks[dp.dataset.delPack]; if (!pk) return;
+    if (dp.dataset.armed !== '1') { dp.dataset.armed = '1'; dp.textContent = 'Tap again to remove'; return; }
+    DB.collection('foodpacks').doc(dp.dataset.delPack).delete(); showToast((pk.name || 'Trip') + ' foods removed. Anything you already logged stays in your diary.'); }
 });
 
 // ---------- account ----------
@@ -1385,6 +1445,7 @@ function actionLabel(a){
   if (a.type === 'set_targets') return 'Set targets: ' + [a.calories ? a.calories + ' kcal' : '', a.protein ? a.protein + 'g protein' : '', a.carbs ? a.carbs + 'g carbs' : '', a.fat ? a.fat + 'g fat' : ''].filter(Boolean).join(' · ');
   if (a.type === 'move_session') return 'Move ' + a.type_name + ': ' + sd(a.from) + ' → ' + sd(a.to);
   if (a.type === 'skip_session') return 'Skip ' + a.type_name + ' ' + sd(a.date);
+  if (a.type === 'add_food_pack') return 'Add ' + (a.items || []).length + ' ' + a.name + ' foods' + (a.from ? ' (' + sd(a.from) + ' – ' + sd(a.to || a.from) + ')' : '');
   if (a.type === 'add_away') return 'Away ' + sd(a.from) + ' – ' + sd(a.to) + (a.label && a.label !== 'Away' ? ': ' + a.label : '');
   if (a.type === 'set_routine_day') return 'Routine ' + DAY_LABELS[a.day] + ': ' + (a.sessions.length ? a.sessions.join(' + ') : 'Rest');
   if (a.type === 'log_session') return 'Log ' + a.type_name + ' (' + a.durationMin + ' min) ' + sd(a.date);
@@ -1410,6 +1471,10 @@ function applyCoachAction(a){
   }
   if (a.type === 'move_session') { var s = findSession(a.from, a.type_name); if (!s) { showToast('Couldn’t find ' + a.type_name + ' on ' + shortDate(a.from) + '.'); return false; } doMove(s, a.to); return true; }
   if (a.type === 'skip_session') { var s2 = findSession(a.date, a.type_name); if (!s2) { showToast('Couldn’t find ' + a.type_name + ' on ' + shortDate(a.date) + '.'); return false; } skipSession(s2.id); return true; }
+  if (a.type === 'add_food_pack') { if (!a.name || !(a.items || []).length) return false;
+    var pid = slugify(a.name + (a.from ? '-' + a.from : ''));
+    DB.collection('foodpacks').doc(pid).set({ name: a.name, from: a.from || '', to: a.to || '', items: a.items, addedAt: new Date().toISOString() }).then(function(){
+      showToast(a.items.length + ' ' + a.name + ' foods added. Find them in Food › Manual.', function(){ DB.collection('foodpacks').doc(pid).delete(); }); }); return true; }
   if (a.type === 'add_away') { if (!a.from || !a.to || a.from > a.to) return false;
     DB.collection('away').add({ from: a.from, to: a.to, label: a.label || 'Away' }).then(function(r){
       showToast('Away ' + shortDate(a.from) + ' – ' + shortDate(a.to) + ' added. Sessions and automatic meals are paused.', function(){ DB.collection('away').doc(r.id).delete(); }); }); return true; }
@@ -1636,7 +1701,7 @@ function attach(){
   DB.collection('food').orderBy('date', 'desc').onSnapshot(function(s){ state.food = s.docs.map(function(d){ return Object.assign(d.data(), { id: d.id }); }); scheduleRender(); });
   DB.collection('exercise').orderBy('date', 'desc').onSnapshot(function(s){ state.exercise = s.docs.map(function(d){ return Object.assign(d.data(), { id: d.id }); }); scheduleRender(); });
   function mapCol(name, key){ DB.collection(name).onSnapshot(function(s){ var m = {}; s.docs.forEach(function(d){ m[d.id] = d.data(); }); state[key] = m; scheduleRender(); }); }
-  mapCol('weighins', 'weighins'); mapCol('foods', 'foods'); mapCol('meals', 'meals'); mapCol('skips', 'skips'); mapCol('away', 'away'); mapCol('coach', 'coach');
+  mapCol('weighins', 'weighins'); mapCol('foods', 'foods'); mapCol('meals', 'meals'); mapCol('skips', 'skips'); mapCol('away', 'away'); mapCol('coach', 'coach'); mapCol('foodpacks', 'foodpacks');
   state.ready = true; scheduleRender();
 }
 

@@ -85,6 +85,15 @@ select{padding-right:30px;text-overflow:ellipsis;white-space:nowrap;overflow:hid
 textarea{padding:12px;min-height:72px;resize:vertical}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:.75}
 .field{margin-bottom:14px}
+.fs-wrap{position:relative}
+.fsugg{position:absolute;left:0;right:0;top:100%;margin-top:6px;z-index:25;background:var(--surface-2);border:1px solid var(--border);border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,.55);max-height:50vh;overflow-y:auto}
+.fsugg .fs-h{padding:10px 14px 4px;font:700 11px var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.fsugg button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--border);color:var(--fg);padding:10px 14px;min-height:52px;font:600 15px var(--font-body);cursor:pointer}
+.fsugg button:last-child{border-bottom:0}
+.fsugg button:active,.fsugg button:focus-visible{background:var(--accent-soft)}
+.fsugg small{display:block;font:400 12.5px var(--font-body);color:var(--muted);margin-top:2px}
+.fsugg .tag{display:inline-block;font:700 10.5px var(--font-body);padding:1px 7px;border-radius:999px;margin-left:6px;vertical-align:2px;background:var(--accent-soft);color:var(--accent)}
+.fsugg .tag.trip{background:var(--energy-soft);color:var(--energy)}
 .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .edit-note{font-size:12px;color:var(--accent);font-weight:600;margin:4px 0 10px;display:flex;justify-content:space-between;align-items:center}
