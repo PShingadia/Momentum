@@ -1385,6 +1385,7 @@ function actionLabel(a){
   if (a.type === 'set_targets') return 'Set targets: ' + [a.calories ? a.calories + ' kcal' : '', a.protein ? a.protein + 'g protein' : '', a.carbs ? a.carbs + 'g carbs' : '', a.fat ? a.fat + 'g fat' : ''].filter(Boolean).join(' · ');
   if (a.type === 'move_session') return 'Move ' + a.type_name + ': ' + sd(a.from) + ' → ' + sd(a.to);
   if (a.type === 'skip_session') return 'Skip ' + a.type_name + ' ' + sd(a.date);
+  if (a.type === 'add_away') return 'Away ' + sd(a.from) + ' – ' + sd(a.to) + (a.label && a.label !== 'Away' ? ': ' + a.label : '');
   if (a.type === 'set_routine_day') return 'Routine ' + DAY_LABELS[a.day] + ': ' + (a.sessions.length ? a.sessions.join(' + ') : 'Rest');
   if (a.type === 'log_session') return 'Log ' + a.type_name + ' (' + a.durationMin + ' min) ' + sd(a.date);
   if (a.type === 'add_food') { var k = a.items.reduce(function(s, i){ return s + num(i.calories); }, 0); return 'Add ' + a.items.length + ' food' + (a.items.length === 1 ? '' : 's') + ' to ' + sd(a.date) + ' (' + Math.round(k) + ' kcal)'; }
@@ -1409,6 +1410,9 @@ function applyCoachAction(a){
   }
   if (a.type === 'move_session') { var s = findSession(a.from, a.type_name); if (!s) { showToast('Couldn’t find ' + a.type_name + ' on ' + shortDate(a.from) + '.'); return false; } doMove(s, a.to); return true; }
   if (a.type === 'skip_session') { var s2 = findSession(a.date, a.type_name); if (!s2) { showToast('Couldn’t find ' + a.type_name + ' on ' + shortDate(a.date) + '.'); return false; } skipSession(s2.id); return true; }
+  if (a.type === 'add_away') { if (!a.from || !a.to || a.from > a.to) return false;
+    DB.collection('away').add({ from: a.from, to: a.to, label: a.label || 'Away' }).then(function(r){
+      showToast('Away ' + shortDate(a.from) + ' – ' + shortDate(a.to) + ' added. Sessions and automatic meals are paused.', function(){ DB.collection('away').doc(r.id).delete(); }); }); return true; }
   if (a.type === 'set_routine_day') { var p = {}; p[a.day] = a.sessions; var old = {}; old[a.day] = (state.plan && state.plan[a.day]) || [];
     DB.doc('plan/weekly').update(p); showToast('Routine updated.', function(){ DB.doc('plan/weekly').update(old); }); return true; }
   if (a.type === 'log_session') { DB.collection('exercise').add({ date: a.date, type: a.type_name, durationMin: a.durationMin, intensity: a.intensity, caloriesBurned: a.caloriesBurned, notes: 'Logged by coach', loggedAt: now })
