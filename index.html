@@ -162,17 +162,17 @@
           <div><label for="pw-date">Date</label><input type="date" id="pw-date" required></div>
           <div><label for="pw-weight" id="pw-weight-label">Weight (kg)</label><input type="number" id="pw-weight" step="0.1" min="0" inputmode="decimal" required></div>
         </div>
-        <details class="more" style="margin-top:0;border-top:0;padding-top:0"><summary>More measurements</summary>
-          <div class="qw-more-grid" style="margin-top:8px">
-            <input type="number" id="pw-bodyfat" step="0.1" min="0" placeholder="Body fat %" inputmode="decimal">
-            <input type="number" id="pw-visceral" step="0.1" min="0" placeholder="Visceral fat" inputmode="decimal">
-            <input type="number" id="pw-muscle" step="0.1" min="0" placeholder="Muscle %" inputmode="decimal">
-            <input type="number" id="pw-waist" step="0.1" min="0" placeholder="Waist (in)" inputmode="decimal">
-            <input type="number" id="pw-sleep" step="0.1" min="0" placeholder="Sleep hours" inputmode="decimal">
-            <input type="number" id="pw-steps" step="1" min="0" placeholder="Steps" inputmode="numeric">
-            <input type="number" id="pw-rhr" step="1" min="30" max="120" placeholder="Resting HR (bpm)" inputmode="numeric">
-          </div>
-        </details>
+        <p class="pw-sub">Body composition &amp; heart rate <span>(optional: fill in what your scale shows)</span></p>
+        <div class="pw-grid">
+          <label>Body fat %<input type="number" id="pw-bodyfat" step="0.1" min="0" inputmode="decimal"></label>
+          <label>Visceral fat<input type="number" id="pw-visceral" step="0.1" min="0" inputmode="decimal"></label>
+          <label>Skeletal muscle %<input type="number" id="pw-muscle" step="0.1" min="0" inputmode="decimal"></label>
+          <label>Resting HR (bpm)<input type="number" id="pw-rhr" step="1" min="30" max="120" inputmode="numeric"></label>
+          <label><span id="pw-waist-label">Waist (in)</span><input type="number" id="pw-waist" step="0.1" min="0" inputmode="decimal"></label>
+          <label>Sleep (hours)<input type="number" id="pw-sleep" step="0.1" min="0" inputmode="decimal"></label>
+          <label>Steps<input type="number" id="pw-steps" step="1" min="0" inputmode="numeric"></label>
+        </div>
+        <button type="button" class="btn block" data-coach-photo="body" style="margin-top:10px">📷 Or read them from scale screenshots</button>
         <div class="field" style="margin-top:10px"><label for="pw-note">Note</label><input type="text" id="pw-note" placeholder="optional"></div>
         <button type="submit" class="btn primary block">Save weigh-in</button>
       </form>

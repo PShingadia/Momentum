@@ -225,7 +225,7 @@ function goToTab(name){
   window.scrollTo(0, 0);
   if (name === 'food' && !state.editingFoodId) { state.foodDate = todayStr(); $('food-date').value = todayStr(); $('food-meal').value = defaultMeal(); renderFood(); }
   if (name === 'exercise' && !state.editingExerciseId) $('ex-date').value = todayStr();
-  if (name === 'progress') { $('pw-date').value = todayStr(); renderProgress(); }
+  if (name === 'progress') { $('pw-date').value = todayStr(); prefillWeighin(); renderProgress(); }
   if (name === 'insights') renderInsights();
 }
 
@@ -1115,7 +1115,7 @@ function buildVerdict(){
 }
 function renderProgress(){
   if (!state.ready) return;
-  $('pw-weight-label').textContent = 'Weight (' + wUnit() + ')'; $('pw-waist').placeholder = 'Waist (' + zUnit() + ')';
+  $('pw-weight-label').textContent = 'Weight (' + wUnit() + ')'; if ($('pw-waist-label')) $('pw-waist-label').textContent = 'Waist (' + zUnit() + ')';
   $('progress-weight-chart').innerHTML = buildWeightChart();
   $('progress-road').innerHTML = buildRoadHtml();
   $('progress-mini-charts').innerHTML = [{f:'waistCm', l:'Waist (' + zUnit() + ')'}, {f:'bodyFatPct', l:'Body fat %'}, {f:'skeletalMusclePct', l:'Skeletal muscle %'}, {f:'restingHr', l:'Resting heart rate (bpm)'}].map(function(m){
@@ -1139,6 +1139,12 @@ function renderProgress(){
     (v.apply ? '<div style="margin-top:10px"><button type="button" class="btn primary" id="apply-weekly-adjust" data-delta="' + v.apply + '">Apply: ' + (v.apply > 0 ? '+' : '') + v.apply + ' kcal</button></div>' : '') + '</div></div>';
 }
 $('pw-date').value = todayStr();
+function prefillWeighin(){ var d = $('pw-date').value || todayStr(), w = state.weighins[d] || {};
+  $('pw-weight').value = num(w.weightKg) ? +wDisp(num(w.weightKg)).toFixed(1) : '';
+  [['pw-bodyfat','bodyFatPct'],['pw-visceral','visceralFat'],['pw-muscle','skeletalMusclePct'],['pw-sleep','sleepHours'],['pw-steps','steps'],['pw-rhr','restingHr']].forEach(function(p){ $(p[0]).value = num(w[p[1]]) ? w[p[1]] : ''; });
+  $('pw-waist').value = num(w.waistCm) ? +zDisp(num(w.waistCm)).toFixed(1) : ''; if ($('pw-waist-label')) $('pw-waist-label').textContent = 'Waist (' + zUnit() + ')';
+  $('pw-note').value = w.note || ''; }
+$('pw-date').addEventListener('change', prefillWeighin);
 $('pw-form').addEventListener('submit', function(e){
   e.preventDefault();
   var d = $('pw-date').value || todayStr(), w = num($('pw-weight').value); if (!w) return;
@@ -1146,8 +1152,7 @@ $('pw-form').addEventListener('submit', function(e){
   [['pw-bodyfat','bodyFatPct'],['pw-visceral','visceralFat'],['pw-muscle','skeletalMusclePct'],['pw-waist','waistCm'],['pw-sleep','sleepHours'],['pw-steps','steps'],['pw-rhr','restingHr']].forEach(function(p){ if ($(p[0]).value) data[p[1]] = p[1] === 'waistCm' ? Math.round(zToCm(num($(p[0]).value)) * 10) / 10 : num($(p[0]).value); });
   if ($('pw-note').value.trim()) data.note = $('pw-note').value.trim();
   DB.collection('weighins').doc(d).set(data);
-  ['pw-weight','pw-bodyfat','pw-visceral','pw-muscle','pw-waist','pw-sleep','pw-steps','pw-rhr','pw-note'].forEach(function(i){ $(i).value = ''; });
-  $('pw-date').value = todayStr(); showToast('Weigh-in saved.');
+  showToast('Weigh-in saved.');
 });
 
 // ---------- INSIGHTS: food analytics by day / week / month / year ----------
@@ -1500,6 +1505,7 @@ function actionLabel(a){
   if (a.type === 'add_food_pack') return 'Add ' + (a.items || []).length + ' ' + a.name + ' foods' + (a.from ? ' (' + sd(a.from) + ' – ' + sd(a.to || a.from) + ')' : '');
   if (a.type === 'add_away') return 'Away ' + sd(a.from) + ' – ' + sd(a.to) + (a.label && a.label !== 'Away' ? ': ' + a.label : '');
   if (a.type === 'set_routine_day') return 'Routine ' + DAY_LABELS[a.day] + ': ' + (a.sessions.length ? a.sessions.join(' + ') : 'Rest');
+  if (a.type === 'log_weighin') return 'Log ' + sd(a.date) + ': ' + [a.weightKg ? wTxt(a.weightKg) : '', a.bodyFatPct ? a.bodyFatPct + '% fat' : '', a.visceralFat ? 'visceral ' + a.visceralFat : '', a.skeletalMusclePct ? 'muscle ' + a.skeletalMusclePct + '%' : '', a.restingHr ? a.restingHr + ' bpm' : '', a.waistIn ? 'waist ' + a.waistIn + ' in' : ''].filter(Boolean).join(' · ');
   if (a.type === 'log_session') return 'Log ' + a.type_name + ' (' + a.durationMin + ' min) ' + sd(a.date);
   if (a.type === 'add_food') { var k = a.items.reduce(function(s, i){ return s + num(i.calories); }, 0); return 'Add ' + a.items.length + ' food' + (a.items.length === 1 ? '' : 's') + ' to ' + sd(a.date) + ' (' + Math.round(k) + ' kcal)'; }
   return 'Apply';
@@ -1523,6 +1529,10 @@ function applyCoachAction(a){
   }
   if (a.type === 'move_session') { var s = findSession(a.from, a.type_name); if (!s) { showToast('Couldn’t find ' + a.type_name + ' on ' + shortDate(a.from) + '.'); return false; } doMove(s, a.to); return true; }
   if (a.type === 'skip_session') { var s2 = findSession(a.date, a.type_name); if (!s2) { showToast('Couldn’t find ' + a.type_name + ' on ' + shortDate(a.date) + '.'); return false; } skipSession(s2.id); return true; }
+  if (a.type === 'log_weighin') { var prev = state.weighins[a.date] || {}, wd = Object.assign({}, prev, { date: a.date, loggedAt: now });
+    [['weightKg','weightKg'],['bodyFatPct','bodyFatPct'],['visceralFat','visceralFat'],['skeletalMusclePct','skeletalMusclePct'],['restingHr','restingHr']].forEach(function(p){ if (a[p[0]] != null) wd[p[1]] = +a[p[0]]; });
+    if (a.waistIn) wd.waistCm = Math.round(a.waistIn * 2.54 * 10) / 10;
+    DB.collection('weighins').doc(a.date).set(wd); showToast('Saved to ' + (friendlyDate(a.date) === 'Today' ? 'today’s' : shortDate(a.date) + '’s') + ' weigh-in.', function(){ if (prev.date) DB.collection('weighins').doc(a.date).set(prev); else DB.collection('weighins').doc(a.date).delete(); }); return true; }
   if (a.type === 'add_food_pack') { if (!a.name || !(a.items || []).length) return false;
     var pid = slugify(a.name + (a.from ? '-' + a.from : ''));
     DB.collection('foodpacks').doc(pid).set({ name: a.name, from: a.from || '', to: a.to || '', items: a.items, addedAt: new Date().toISOString() }).then(function(){
@@ -1631,6 +1641,19 @@ document.addEventListener('click', function(e){
   if (e.target.closest('[data-coach-talk]')) { startConversation(); }
 });
 
+function bodyTodayHtml(){
+  var t = todayStr(), w = state.weighins[t] || {}, prevD = Object.keys(state.weighins).filter(function(d){ return d < t && !state.weighins[d].deleted; }).sort().pop(), p = prevD ? state.weighins[prevD] : {};
+  var F = [['weightKg','Weight',function(v){ return wTxt(v); },1,false],['bodyFatPct','Body fat',function(v){ return v + '%'; },1,false],['visceralFat','Visceral',function(v){ return '' + v; },0,false],['skeletalMusclePct','Muscle',function(v){ return v + '%'; },1,true],['restingHr','Resting HR',function(v){ return v + ' bpm'; },0,false]];
+  var got = F.filter(function(f){ return num(w[f[0]]) > 0; });
+  var h = '<div class="body-am"><div class="body-am-h"><b>This morning</b><span>' + (got.length ? 'logged ' + (w.loggedAt ? new Date(w.loggedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '') : 'scale &amp; heart rate not logged yet') + '</span></div>';
+  if (got.length) h += '<div class="body-am-grid">' + got.map(function(f){ var v = num(w[f[0]]), pv = num(p[f[0]]), d = pv ? v - pv : 0, dTxt = '';
+      if (pv && Math.abs(d) >= (f[3] ? 0.1 : 1)) { var dv = f[0] === 'weightKg' ? wDisp(Math.abs(d)).toFixed(1) : Math.abs(d).toFixed(f[3]); dTxt = '<small class="' + ((f[4] ? d > 0 : d < 0) ? 'good' : 'bad') + '">' + (d > 0 ? '▲' : '▼') + dv + '</small>'; }
+      return '<div><span>' + f[1] + '</span><b>' + f[2](f[0] === 'weightKg' ? v : +v.toFixed(f[3])) + '</b>' + dTxt + '</div>'; }).join('') + '</div>';
+  var missing = F.filter(function(f){ return !(num(w[f[0]]) > 0); }).map(function(f){ return f[1].toLowerCase(); });
+  h += '<div class="body-am-btns"><button type="button" class="btn small" data-coach-photo="body">📷 ' + (got.length ? 'Add from screenshots' : 'Read my scale screenshots') + '</button><button type="button" class="btn small" data-body-manual>✏️ Enter by hand</button></div>';
+  if (got.length && missing.length) h += '<p class="hint" style="margin:6px 0 0">Not logged: ' + missing.join(', ') + '.</p>';
+  return h + '</div>';
+}
 function buildCoachCardHtml(){
   if (!state.goals) return '';
   var ci = coachDoc('checkin'), today = todayStr(), has = ci && ci.date === today && ci.text && !/^Sorry, I couldn/.test(ci.text);
@@ -1640,6 +1663,7 @@ function buildCoachCardHtml(){
   else if (COACH.error && COACH.error.code === 'not_configured') html += '<p class="hint" style="margin:0 0 10px">' + escapeHtml(COACH.error.message) + '</p>';
   else html += '<p class="hint" style="margin:0 0 10px">A personal-trainer review of yesterday and the one thing to focus on today.</p><button type="button" class="btn primary block" id="coach-checkin">Get today’s check-in</button>';
   if (COACH.error && COACH.error.code !== 'not_configured' && !has && COACH.busy !== 'checkin') html += '<p class="hint" style="color:var(--warn)">' + escapeHtml(COACH.error.message) + '</p>';
+  html += bodyTodayHtml();
   html += '<div class="coach-actions"><button type="button" class="btn" data-coach-open>💬 Ask</button><button type="button" class="btn" data-coach-talk>🎙 Talk</button><button type="button" class="btn" data-coach-photo>📷 Photo</button></div>' +
     '<p class="hint" style="margin:8px 0 0">' + coachUsageText() + '</p></div>';
   return html;
@@ -1679,9 +1703,9 @@ function sendToCoach(mode, text, image){
       return actionLabel(a) + (a.type === 'add_food' ? ' = ' + a.items.map(function(it){ return it.meal + ': ' + it.description + ' ' + it.calories + ' kcal, P' + it.protein + ' C' + it.carbs + ' F' + it.fat; }).join('; ') : '') +
         ((m.applied || [])[i] ? ' (APPLIED by Pravin)' : ' (NOT applied yet; if he asks to add/update, propose it again, corrected if needed)'); }).join(' | ') + ']';
     return { role: m.role, text: t }; });
-  msgs.push({ role: 'user', text: text || (image ? 'Please add the foods in this photo.' : ''), photo: !!image, at: new Date().toISOString() });
+  msgs.push({ role: 'user', text: text || (image ? 'Please read this photo.' : ''), photo: !!image, at: new Date().toISOString() });
   saveChat(msgs); COACH.busy = mode; unlockSpeech(); openCoach();
-  coachCall({ mode: mode, text: text, image: image, messages: history }).then(function(r){
+  coachCall(Object.assign({ mode: mode, text: text, messages: history }, Array.isArray(image) ? { images: image } : { image: image })).then(function(r){
     msgs.push({ role: 'assistant', text: r.text, actions: r.actions || [], applied: [], at: new Date().toISOString() });
     var ref = 'm' + (msgs.length - 1); setTimeout(function(){ afterCoachReply(r.text, ref); }, 60);
   }).catch(function(e){
@@ -1711,17 +1735,19 @@ function readPhoto(file){
     img.src = url;
   });
 }
-var coachFile = document.createElement('input'); coachFile.type = 'file'; coachFile.accept = 'image/*'; coachFile.hidden = true; document.body.appendChild(coachFile);
+var coachFile = document.createElement('input'); coachFile.type = 'file'; coachFile.accept = 'image/*'; coachFile.multiple = true; coachFile.hidden = true; var COACH_PHOTO_FOR = ''; document.body.appendChild(coachFile);
 coachFile.addEventListener('change', function(){
-  var f = coachFile.files && coachFile.files[0]; coachFile.value = ''; if (!f) return;
+  var fs = [].slice.call(coachFile.files || [], 0, 4); coachFile.value = ''; if (!fs.length) return;
   var note = $('coach-input') && $('coach-input').value.trim(); if ($('coach-input')) $('coach-input').value = '';
-  readPhoto(f).then(function(img){ sendToCoach('photo', note || 'Add these to ' + friendlyDate(state.foodDate).toLowerCase() + ' (' + state.foodDate + ').', img); })
+  var forBody = COACH_PHOTO_FOR === 'body'; COACH_PHOTO_FOR = '';
+  Promise.all(fs.map(readPhoto)).then(function(imgs){ sendToCoach('photo', note || (forBody ? 'These are this morning\'s scale / heart-rate screenshots (' + todayStr() + '). Log them.' : 'Add these to ' + friendlyDate(state.foodDate).toLowerCase() + ' (' + state.foodDate + ').'), imgs.length === 1 ? imgs[0] : imgs); })
     .catch(function(e){ showToast(e.message); });
 });
 document.addEventListener('click', function(e){
   if (e.target.closest('#coach-checkin')) { getCheckin(); return; }
   if (e.target.closest('[data-coach-open]')) { openCoach(); return; }
-  if (e.target.closest('[data-coach-photo]')) { coachFile.click(); return; }
+  var cp = e.target.closest('[data-coach-photo]'); if (cp) { COACH_PHOTO_FOR = cp.dataset.coachPhoto || ''; coachFile.click(); return; }
+  if (e.target.closest('[data-body-manual]')) { goToTab('progress'); setTimeout(function(){ var f = $('pw-form'); f.scrollIntoView({ behavior: 'smooth', block: 'start' }); $('pw-weight').focus(); }, 80); return; }
   var b = e.target.closest('[data-coach-act]'); if (!b || b.disabled) return;
   var parts = b.dataset.coachAct.split('|'), ref = parts[0], idx = +parts[1];
   if (ref === 'c') { var ci = coachDoc('checkin'); if (!ci || !ci.actions[idx]) return;

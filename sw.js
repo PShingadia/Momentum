@@ -2,7 +2,7 @@
    App files: network first (so updates arrive), saved copy when offline.
    Libraries and fonts: cached after first use.
    Your data and food searches always go to the network (the app keeps its own offline copy of your data). */
-const SHELL = 'momentum-shell-v11';
+const SHELL = 'momentum-shell-v12';
 const CORE = ['./', './index.html', './styles.css', './app.js', './db.js', './foodsearch.js', './config.js', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 const STATIC = /cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com/;
 
