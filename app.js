@@ -231,7 +231,7 @@ function goToTab(name){
   if (name === 'coach') renderCoachTab();
 }
 document.addEventListener('click', function(e){ var sb = e.target.closest('[data-sub]'); if (sb) { goToTab(sb.dataset.sub); return; }
-  if (e.target.closest('#gear-btn')) { goToTab('goals'); return; } if (e.target.closest('[data-back-today]')) { goToTab('today'); return; }
+  if (e.target.closest('#gear-btn')) { goToTab('goals'); return; } if (e.target.closest('[data-back-today]')) { goToTab('coach'); return; }
   if (e.target.closest('[data-goto-coach]')) { goToTab('coach'); return; } });
 
 // ---------- hero ----------
@@ -272,6 +272,7 @@ function sessionActions(s){
 function buildChecklistHtml(p){
   var hour = new Date().getHours(), today = todayStr(), w = p.weighinToday, build = isBuildGoal(p.goalType), items = [];
   var wk = w && num(w.weightKg) > 0;
+  if (!p.noReadings) {
   items.push({ label: 'Weigh in', done: wk, msg: wk ? wTxt(num(w.weightKg)) + ' logged.' : 'First thing, after the bathroom, before food.', custom: wk ? '' : quickWeighForm() });
   var rh = w && num(w.restingHr) > 0 ? num(w.restingHr) : 0, rb = rhrBaseline(today);
   items.push({ label: 'Resting heart rate', done: !!rh,
@@ -282,6 +283,7 @@ function buildChecklistHtml(p){
     items.push({ label: 'Measure your waist', done: waistLogged,
       msg: waistLogged ? 'Done. This is your best measure of belly fat.' : 'Saturday check-in: tape at the navel, relaxed, before food.',
       custom: waistLogged ? '' : '<form class="qw-form" data-quick-field="waistCm"><div class="qw-row"><input type="number" step="0.1" min="0" placeholder="Waist (' + zUnit() + ')" inputmode="decimal"><button type="submit" class="btn primary">Save</button></div></form>' });
+  }
   }
   var ss = p.sessions;
   if (!ss.length) {
@@ -312,16 +314,21 @@ function buildChecklistHtml(p){
   } else calMsg = '<b>' + (-diff) + ' kcal over.</b> ' + (build ? 'A little over is fine for building muscle; just don’t add more today.' : 'Fix: skip your next snack or have a lighter dinner.');
   items.push({ label: 'Calories: ' + eaten + ' of ' + target, done: calDone && eaten > 0, msg: calMsg, go: calDone ? null : 'food' });
 
+  if (p.extraDone) items = p.extraDone.concat(items);
   var doneCount = items.filter(function(x){ return x.done; }).length, pc = doneCount / items.length, r = 18, c = 2 * Math.PI * r;
   var html = '<div class="card"><h2>' + parseDateStr(today).toLocaleDateString('en-GB', {weekday:'long'}) + '’s plan</h2>' +
     '<div class="plan-ring"><svg width="46" height="46" viewBox="0 0 46 46"><circle cx="23" cy="23" r="' + r + '" fill="none" stroke="var(--surface-2)" stroke-width="6"/>' +
     '<circle cx="23" cy="23" r="' + r + '" fill="none" stroke="var(--accent)" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + (pc * c).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 23 23)"/></svg>' +
     '<div><div class="pct">' + Math.round(pc * 100) + '%</div><div class="sub">' + doneCount + ' of ' + items.length + ' done today</div></div></div><div class="checklist">';
-  items.forEach(function(it){
+  var show = p.collapseDone ? items.filter(function(it){ return !it.done; }) : items, hid = p.collapseDone ? items.filter(function(it){ return it.done; }) : [];
+  if (p.collapseDone && !show.length) html += '<p class="hint" style="margin:6px 0 0">All done for today. Nice work.</p>';
+  show.forEach(function(it){
     html += '<div class="check-item' + (it.done ? ' done' : '') + '"' + (it.go ? ' data-goto-tab="' + it.go + '"' : '') + '>' +
       '<div class="check-dot">' + (it.done ? TICK : '') + '</div><div class="check-body"><div class="check-label">' + it.label + '</div>' +
       (it.msg ? '<div class="check-msg">' + it.msg + '</div>' : '') + (it.go ? '<div class="check-go">Open Food ›</div>' : '') + (it.custom || '') + '</div></div>';
   });
+  if (hid.length) html += '<details class="done-fold"><summary>✓ ' + hid.length + ' done: ' + hid.map(function(it){ return String(it.label).replace(/<[^>]+>/g, ''); }).join(', ') + '</summary>' +
+    hid.map(function(it){ return '<div class="check-item done"><div class="check-dot">' + TICK + '</div><div class="check-body"><div class="check-label">' + it.label + '</div>' + (it.msg ? '<div class="check-msg">' + it.msg + '</div>' : '') + (it.custom || '') + '</div></div>'; }).join('') + '</details>';
   return html + '</div></div>';
 }
 
@@ -348,8 +355,7 @@ function renderToday(){
     '<div class="hero-stat"><div class="num">' + sessionsDone + (weeklyGoal ? '/' + weeklyGoal : '') + '</div><div class="label">sessions this week</div></div>');
   var weekWeighins = [];
   for (var i = 0; i <= weekIdx(today); i++) { var wd = addDays(ws, i); if (state.weighins[wd]) weekWeighins.push(state.weighins[wd]); }
-  var html = coachLineHtml() + buildChecklistHtml({ weighinToday: state.weighins[today], consumedCal: tot.cal, targetCal: tg.cal,
-    consumedProtein: tot.p, targetProtein: tg.p, sessions: sessionsOn(today), goalType: g.goalType, weekWeighins: weekWeighins });
+  var html = '';
 
   var pct = tg.cal > 0 ? clamp(tot.cal / tg.cal, 0, 1.3) : 0, good = pct <= 0.9;
   var ringColor = good ? 'url(#ringGrad)' : (pct <= 1 ? 'var(--warn)' : 'var(--critical)'), R = 50, C = 2 * Math.PI * R;
@@ -1646,6 +1652,7 @@ document.addEventListener('click', function(e){
   if (e.target.closest('[data-coach-talk]')) { startConversation(); }
 });
 
+function bodyGridHtml(){ var h = bodyTodayHtml(); var i = h.indexOf('<div class="body-am-grid">'), j = h.indexOf('<div class="body-am-btns">'); return i < 0 ? '' : h.slice(i, j); }
 function bodyTodayHtml(){
   var t = todayStr(), w = state.weighins[t] || {}, prevD = Object.keys(state.weighins).filter(function(d){ return d < t && !state.weighins[d].deleted; }).sort().pop(), p = prevD ? state.weighins[prevD] : {};
   var F = [['weightKg','Weight',function(v){ return wTxt(v); },1,false],['bodyFatPct','Body fat',function(v){ return v + '%'; },1,false],['visceralFat','Visceral',function(v){ return '' + v; },0,false],['skeletalMusclePct','Muscle',function(v){ return v + '%'; },1,true],['restingHr','Resting HR',function(v){ return v + ' bpm'; },0,false]];
@@ -1667,16 +1674,26 @@ function coachLineHtml(){
   return '<button type="button" class="card coach-line" data-goto-coach><span class="ai-badge">Coach</span><span class="cl-text">' + (line ? escapeHtml(line) : (COACH.busy === 'checkin' ? 'Your coach is looking at your week…' : 'Get today’s check-in from your coach')) +
     (body ? '<small>This morning: ' + escapeHtml(body) + '</small>' : '') + '</span><span class="cl-go">›</span></button>';
 }
+var COACH_TYPING = false;
 function renderCoachTab(){
   var el = $('coach-content'); if (!el) return;
-  if (!state.ready || !state.goals) { el.innerHTML = '<div class="card"><div class="loading-note">Set up your goals first, then your coach can help.</div></div>'; return; }
-  var msgs = chatMessages().filter(function(m){ return !m.error; }), recent = msgs.slice(-4);
-  el.innerHTML = buildCoachCardHtml() +
-    '<div class="card"><div class="card-head"><h2>Conversation</h2>' + (msgs.length ? '<span class="hint" style="margin:0">' + msgs.length + ' messages</span>' : '') + '</div>' +
-    (recent.length ? '<div class="cb-list cb-inline">' + recent.map(function(m){ return '<div class="cb-msg ' + m.role + '">' + (m.photo ? '<div class="cb-photo">📷 Photo</div>' : '') + coachFormat(String(m.text || '').slice(0, 600)) + '</div>'; }).join('') + '</div>'
-      : '<p class="hint">Ask anything about your training, food or progress, talk to your coach, or send a photo of a plate, a menu or an MFP screen.</p>') +
-    '<button type="button" class="btn primary block" data-coach-open style="margin-top:10px">' + (msgs.length ? 'Open conversation' : 'Start a conversation') + '</button></div>' +
-    buildBriefingHtml();
+  if (!state.ready) { el.innerHTML = '<div class="card"><div class="loading-note">Loading…</div></div>'; return; }
+  if (!state.goals) { el.innerHTML = '<div class="card"><div class="empty"><div class="display">Set up your goals</div>Tell your coach what you’re working toward and it will build your plan.<div style="margin-top:16px"><button class="btn primary" data-action="goals">Set goals</button></div></div></div>'; return; }
+  if (COACH_TYPING && el.contains(document.activeElement)) return;
+  var t = todayStr(), s = amState(), all = s.rhr && s.scale && s.waist, g = state.goals, tot = dayTotalsFor(t), tg = dayTargetsFor(t), ws = startOfWeek(t), weekWeighins = [];
+  for (var i = 0; i <= weekIdx(t); i++) { var wd = addDays(ws, i); if (state.weighins[wd]) weekWeighins.push(state.weighins[wd]); }
+  var h = parseDateStr(t).toLocaleDateString('en-GB', { weekday: 'long' }), readings;
+  if (all) readings = '<div class="card"><div class="card-head"><h2>This morning</h2><button type="button" class="btn small" data-body-manual>Edit</button></div>' + bodyGridHtml() + '</div>';
+  else readings = '<div class="card coach-todo"><div class="card-head"><h2>' + (s.rhr || s.scale ? 'Finish today’s readings' : 'Start with today’s readings') + '</h2><span class="ai-badge">Coach</span></div>' +
+    '<p class="hint" style="margin:-4px 0 6px">' + (new Date().getHours() >= 11 ? 'Missed this morning? No problem: log them now and I’ll still use them.' : 'Two minutes, then I’ll give you today’s plan.') + '</p>' + readingsStepsHtml(s, 1) + '</div>';
+  var plan = buildChecklistHtml({ weighinToday: state.weighins[t], consumedCal: tot.cal, targetCal: tg.cal, consumedProtein: tot.p, targetProtein: tg.p, sessions: sessionsOn(t), goalType: g.goalType, weekWeighins: weekWeighins, noReadings: true, collapseDone: true })
+    .replace('’s plan</h2>', '’s to-do</h2>');
+  var msgs = chatMessages().filter(function(m){ return !m.error; }), recent = msgs.slice(-3);
+  var conv = '<div class="card"><div class="card-head"><h2>Conversation</h2>' + (msgs.length ? '<span class="hint" style="margin:0">' + msgs.length + ' messages</span>' : '') + '</div>' +
+    (recent.length ? '<div class="cb-list cb-inline">' + recent.map(function(m){ return '<div class="cb-msg ' + m.role + '">' + (m.photo ? '<div class="cb-photo">📷 Photo</div>' : '') + coachFormat(String(m.text || '').slice(0, 500)) + '</div>'; }).join('') + '</div>'
+      : '<p class="hint">Ask anything about your training, food or progress, or send a photo of a plate or a menu.</p>') +
+    '<button type="button" class="btn block" data-coach-open style="margin-top:10px">' + (msgs.length ? 'Open conversation' : 'Start a conversation') + '</button></div>';
+  el.innerHTML = readings + buildCoachCardHtml() + plan + conv + buildBriefingHtml();
 }
 function buildCoachCardHtml(){
   if (!state.goals) return '';
@@ -1687,7 +1704,6 @@ function buildCoachCardHtml(){
   else if (COACH.error && COACH.error.code === 'not_configured') html += '<p class="hint" style="margin:0 0 10px">' + escapeHtml(COACH.error.message) + '</p>';
   else html += '<p class="hint" style="margin:0 0 10px">A personal-trainer review of yesterday and the one thing to focus on today.</p><button type="button" class="btn primary block" id="coach-checkin">Get today’s check-in</button>';
   if (COACH.error && COACH.error.code !== 'not_configured' && !has && COACH.busy !== 'checkin') html += '<p class="hint" style="color:var(--warn)">' + escapeHtml(COACH.error.message) + '</p>';
-  html += bodyTodayHtml();
   html += '<div class="coach-actions"><button type="button" class="btn" data-coach-open>💬 Ask</button><button type="button" class="btn" data-coach-talk>🎙 Talk</button><button type="button" class="btn" data-coach-photo>📷 Photo</button></div>' +
     '<p class="hint" style="margin:8px 0 0">' + coachUsageText() + '</p></div>';
   return html;
@@ -1771,7 +1787,7 @@ document.addEventListener('click', function(e){
   if (e.target.closest('#coach-checkin')) { getCheckin(); return; }
   if (e.target.closest('[data-coach-open]')) { openCoach(); return; }
   var cp = e.target.closest('[data-coach-photo]'); if (cp) { COACH_PHOTO_FOR = cp.dataset.coachPhoto || ''; coachFile.click(); return; }
-  if (e.target.closest('[data-body-manual]')) { goToTab('progress'); setTimeout(function(){ var f = $('pw-form'); f.scrollIntoView({ behavior: 'smooth', block: 'start' }); $('pw-weight').focus(); }, 80); return; }
+  if (e.target.closest('[data-body-manual]')) { goToTab('progress'); prefillWeighin(); setTimeout(function(){ var f = $('pw-form'); f.scrollIntoView({ behavior: 'smooth', block: 'start' }); $('pw-weight').focus(); }, 80); return; }
   var b = e.target.closest('[data-coach-act]'); if (!b || b.disabled) return;
   var parts = b.dataset.coachAct.split('|'), ref = parts[0], idx = +parts[1];
   if (ref === 'c') { var ci = coachDoc('checkin'); if (!ci || !ci.actions[idx]) return;
@@ -1803,9 +1819,23 @@ function amState(){ var t = todayStr(), w = state.weighins[t] || {}, ci = coachD
 function amDue(){ if (!state.ready || !state.goals) return false; var h = window.__amHour != null ? window.__amHour : new Date().getHours(), s = amState();
   if (h < 6 || h >= 11 || isAway(s.t)) return false; try { if (localStorage.getItem(amKey())) return false; } catch(e){}
   return !(s.rhr && s.scale && s.waist && s.check); }
+function readingsStepsHtml(s, n0){
+  var w = s.w, n = n0 || 1, step = function(done, title, sub, body){ return '<div class="am-step' + (done ? ' done' : '') + '"><div class="am-n">' + (done ? '✓' : n++) + '</div><div class="am-b"><b>' + title + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + (done ? '' : body) + '</div></div>'; };
+  var h = step(s.rhr, 'Resting heart rate', s.rhr ? w.restingHr + ' bpm' : 'Best on waking, sitting up, before coffee',
+    '<form class="am-row" data-am="rhr"><input type="number" name="v" min="30" max="120" inputmode="numeric" placeholder="bpm"><button class="btn primary" type="submit">Save</button></form>');
+  h += step(s.scale, 'Weigh in', s.scale ? [wTxt(num(w.weightKg)), num(w.bodyFatPct) ? w.bodyFatPct + '% fat' : '', num(w.visceralFat) ? 'visceral ' + w.visceralFat : '', num(w.skeletalMusclePct) ? 'muscle ' + w.skeletalMusclePct + '%' : ''].filter(Boolean).join(' · ') : 'Best after the bathroom, before food',
+    '<button type="button" class="btn primary block" data-coach-photo="body">📷 Read my scale screenshots</button>' +
+    '<details class="am-hand"><summary>Or type them in</summary><form class="am-grid" data-am="scale">' +
+    '<label>Weight (' + wUnit() + ')<input name="weightKg" type="number" step="0.1" inputmode="decimal" required></label><label>Body fat %<input name="bodyFatPct" type="number" step="0.1" inputmode="decimal"></label>' +
+    '<label>Visceral fat<input name="visceralFat" type="number" step="0.1" inputmode="decimal"></label><label>Skeletal muscle %<input name="skeletalMusclePct" type="number" step="0.1" inputmode="decimal"></label>' +
+    '<button class="btn primary block" type="submit" style="grid-column:1/-1">Save weigh-in</button></form></details>');
+  if (s.sat) h += step(s.waist, 'Waist (Saturday)', s.waist ? +zDisp(num(w.waistCm)).toFixed(1) + ' ' + zUnit() : 'At the belly button, relaxed, after breathing out',
+    '<form class="am-row" data-am="waist"><input type="number" name="v" step="0.1" inputmode="decimal" placeholder="' + zUnit() + '"><button class="btn primary" type="submit">Save</button></form>');
+  return h;
+}
 function renderMorning(force){
   if (!AM.ov) { AM.ov = document.createElement('div'); AM.ov.className = 'overlay am-ov'; AM.ov.hidden = true; document.body.appendChild(AM.ov);
-    AM.ov.addEventListener('click', amClick); AM.ov.addEventListener('submit', amSubmit); AM.ov.addEventListener('focusin', function(e){ if (e.target.matches('input')) AM.entering = true; }); }
+    AM.ov.addEventListener('click', amClick); AM.ov.addEventListener('focusin', function(e){ if (e.target.matches('input')) AM.entering = true; }); }
   var due = amDue(); if (!due) { if (!AM.ov.hidden) { var s0 = amState(); if (s0.rhr && s0.scale && s0.waist && s0.check) { AM.ov.hidden = true; showToast('Morning routine done. Have a great day!'); } else AM.ov.hidden = true; } return; }
   if (AM.ov.hidden && !force) { if (Date.now() - AM.closedAt < 30 * 60e3) return; }
   if (AM.entering && !AM.ov.hidden) { amUpdateTicks(); return; }
@@ -1813,16 +1843,7 @@ function renderMorning(force){
   var w = s.w, n = 1;
   var html = '<div class="sheet am-sheet" role="dialog" aria-label="Morning routine"><div class="sheet-head"><h2>Good morning</h2><button type="button" class="sheet-close" data-am-close aria-label="Close">×</button></div>' +
     '<p class="hint" style="margin:-6px 0 12px">Your morning check, about two minutes. This closes by itself once it’s done.</p>';
-  html += step(s.rhr, n++, 'Resting heart rate', s.rhr ? w.restingHr + ' bpm' : 'On waking, sitting up, before coffee',
-    '<form class="am-row" data-am="rhr"><input type="number" name="v" min="30" max="120" inputmode="numeric" placeholder="bpm"><button class="btn primary" type="submit">Save</button></form>');
-  html += step(s.scale, n++, 'Weigh in', s.scale ? [wTxt(num(w.weightKg)), num(w.bodyFatPct) ? w.bodyFatPct + '% fat' : '', num(w.visceralFat) ? 'visceral ' + w.visceralFat : '', num(w.skeletalMusclePct) ? 'muscle ' + w.skeletalMusclePct + '%' : ''].filter(Boolean).join(' · ') : 'After the bathroom, before food',
-    '<button type="button" class="btn primary block" data-coach-photo="body">📷 Read my scale screenshots</button>' +
-    '<details class="am-hand"><summary>Or type them in</summary><form class="am-grid" data-am="scale">' +
-    '<label>Weight (' + wUnit() + ')<input name="weightKg" type="number" step="0.1" inputmode="decimal" required></label><label>Body fat %<input name="bodyFatPct" type="number" step="0.1" inputmode="decimal"></label>' +
-    '<label>Visceral fat<input name="visceralFat" type="number" step="0.1" inputmode="decimal"></label><label>Skeletal muscle %<input name="skeletalMusclePct" type="number" step="0.1" inputmode="decimal"></label>' +
-    '<button class="btn primary block" type="submit" style="grid-column:1/-1">Save weigh-in</button></form></details>');
-  if (s.sat) html += step(s.waist, n++, 'Waist (Saturday)', s.waist ? +zDisp(num(w.waistCm)).toFixed(1) + ' ' + zUnit() : 'At the belly button, relaxed, after breathing out',
-    '<form class="am-row" data-am="waist"><input type="number" name="v" step="0.1" inputmode="decimal" placeholder="' + zUnit() + '"><button class="btn primary" type="submit">Save</button></form>');
+  html += readingsStepsHtml(s, 1); n = s.sat ? 4 : 3;
   html += step(s.check, n++, 'Your coach’s check-in', s.check ? 'Ready on the Coach tab' : (s.scale ? 'Your coach will include this morning’s numbers' : 'Best after you’ve weighed in'),
     '<button type="button" class="btn ' + (s.scale && s.rhr ? 'primary' : '') + ' block" data-am-checkin>' + (COACH.busy === 'checkin' ? 'Your coach is looking at your week…' : 'Get my check-in') + '</button>');
   html += '<div class="am-foot"><button type="button" class="linkbtn" data-am-skip>Not today</button><span class="hint" style="margin:0">Missed something? It stays on Today’s checklist.</span></div></div>';
@@ -1843,9 +1864,12 @@ function amSubmit(e){
   else { v = num(f.weightKg.value); if (!v) return; w.weightKg = +wToKg(v).toFixed(2);
     ['bodyFatPct','visceralFat','skeletalMusclePct'].forEach(function(k){ if (num(f[k].value)) w[k] = num(f[k].value); }); }
   w.loggedAt = new Date().toISOString(); DB.collection('weighins').doc(t).set(w); showToast('Saved.');
-  setTimeout(function(){ renderMorning(true); }, 120);
+  COACH_TYPING = false; setTimeout(function(){ renderMorning(true); renderCoachTab(); }, 120);
 }
 document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') setTimeout(function(){ renderMorning(); }, 300); });
+document.addEventListener('submit', amSubmit);
+document.addEventListener('focusin', function(e){ if (e.target.closest && e.target.closest('#coach-content form[data-am]')) COACH_TYPING = true; });
+document.addEventListener('click', function(e){ if (e.target.closest('#coach-content [data-am-checkin]')) getCheckin(); });
 var renderTimer = null;
 function scheduleRender(){ clearTimeout(renderTimer); renderTimer = setTimeout(renderAll, 30); }
 
