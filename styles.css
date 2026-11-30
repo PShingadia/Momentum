@@ -505,3 +505,4 @@ nav.tabbar svg{width:20px;height:20px}
 #ptr.spin span{animation:ptrspin .8s linear infinite;border-color:var(--muted);border-top-color:var(--accent)}
 @keyframes ptrspin{to{transform:rotate(360deg)}}
 .sheet-head{touch-action:none}
+.err-row{padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}.err-row b{display:block;font-size:12px;color:var(--muted)}.err-row span{display:block;color:var(--fg)}.err-row small{display:block;color:var(--muted);font-size:11px;word-break:break-all}

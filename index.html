@@ -245,6 +245,8 @@
       <h2>Account &amp; data</h2>
       <div class="acct-row"><div>Signed in as<small id="acct-email">—</small></div></div>
       <div class="acct-row"><div>Sync<small id="acct-sync">—</small></div><button type="button" class="btn small" id="sync-now">Sync now</button></div>
+      <div class="acct-row"><div>App problems<small id="err-sum">—</small></div><button type="button" class="btn small" id="err-view">View</button></div>
+      <div id="err-list" hidden></div>
       <div class="btn-row">
         <button type="button" class="btn" id="backup-btn">Back up data</button>
         <button type="button" class="btn" id="import-btn">Import backup</button>
@@ -332,12 +334,20 @@
   </div>
 </div>
 
+<script src="js/errors.js"></script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="db.js"></script>
 <script src="commonfoods.js"></script>
 <script src="foodsearch.js"></script>
-<script src="app.js"></script>
+<script src="js/core.js"></script>
+<script src="js/today.js"></script>
+<script src="js/food.js"></script>
+<script src="js/exercise.js"></script>
+<script src="js/progress.js"></script>
+<script src="js/goals.js"></script>
+<script src="js/coach.js"></script>
+<script src="js/main.js"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(function(){});
 </script>

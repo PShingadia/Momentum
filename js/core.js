@@ -1,0 +1,289 @@
+/* Momentum Coach · core.js: Shared state, helpers, toast, icons, routine (sessions, auto meals, skips, away), targets and totals, tabs.
+   The app's scripts share one global scope; load order is set in index.html (core first, main last). */
+'use strict';
+var $ = function(id){ return document.getElementById(id); };
+var Store = window.MomentumStore, DB = window.MomentumDB, Cfg = window.MomentumConfig;
+
+var MEALS = ['breakfast','preworkout','postworkout','lunch','dinner','snack'];
+var MEAL_LABELS = {breakfast:'Breakfast', preworkout:'Pre-workout', postworkout:'Post-workout', lunch:'Lunch', dinner:'Dinner', snack:'Snack'};
+var DAY_KEYS = ['mon','tue','wed','thu','fri','sat','sun'];
+var DAY_LABELS = {mon:'Mon', tue:'Tue', wed:'Wed', thu:'Thu', fri:'Fri', sat:'Sat', sun:'Sun'};
+var WEEK_ORDER = ['sat','sun','mon','tue','wed','thu','fri']; // training week runs Saturday to Friday
+var DEFAULT_SESSION_MIN = 90;
+var GOAL_LABELS = {lose:'Lean Cut', maintain:'Maintain', recomp:'Lean Build', gain:'Muscle Build', fitness:'Fitness'};
+
+var state = {
+  foodpacks: {},
+  db: null, ready: false, goals: null, food: [], exercise: [], plan: null, weighins: {}, foods: {}, meals: {}, skips: {}, away: {}, coach: {},
+  foodDate: todayStr(), editingFoodId: null, editingAuto: null, editingExerciseId: null, editingVirtual: null,
+  pendingDeletes: {}, foodBase: null, mealBuilderRows: [], exSetsRows: [], exWeekStart: null, reportText: '', goalsFormTouched: false
+};
+
+// ---------- helpers ----------
+function pad(n){ return n < 10 ? '0' + n : '' + n; }
+function formatDate(d){ return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
+function todayStr(){ return formatDate(new Date()); }
+function parseDateStr(s){ var p = s.split('-'); return new Date(+p[0], +p[1]-1, +p[2]); }
+function addDays(s, n){ var d = parseDateStr(s); d.setDate(d.getDate() + n); return formatDate(d); }
+function weekdayMon0(s){ return (parseDateStr(s).getDay() + 6) % 7; }
+function weekIdx(s){ return (parseDateStr(s).getDay() + 1) % 7; }
+function startOfWeek(s){ return addDays(s, -weekIdx(s)); }
+function clamp(n, lo, hi){ return Math.max(lo, Math.min(hi, n)); }
+function num(v){ var n = parseFloat(v); return isFinite(n) ? n : 0; }
+function slugify(s){ return String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 80) || 'item'; }
+function escapeHtml(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function distinctDates(arr){ var s = {}; arr.forEach(function(x){ s[x.date] = 1; }); return Object.keys(s).length; }
+function shortDate(s){ return parseDateStr(s).toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'}); }
+function friendlyDate(s){
+  var t = todayStr();
+  if (s === t) return 'Today'; if (s === addDays(t, -1)) return 'Yesterday'; if (s === addDays(t, 1)) return 'Tomorrow';
+  return shortDate(s);
+}
+function defaultMeal(){ var h = new Date().getHours(); return h < 11 ? 'breakfast' : h < 15 ? 'lunch' : h < 17 ? 'snack' : h < 21 ? 'dinner' : 'snack'; }
+
+// weight units: everything is stored in kg, shown in the chosen unit
+function wUnit(){ return state.goals && state.goals.units === 'lb' ? 'lb' : 'kg'; }
+function wDisp(kg){ return wUnit() === 'lb' ? kg * 2.20462 : kg; }
+function wToKg(v){ return wUnit() === 'lb' ? v / 2.20462 : v; }
+function zUnit(){ return state.goals && state.goals.waistUnit === 'cm' ? 'cm' : 'in'; }
+function zDisp(cm){ return zUnit() === 'in' ? cm / 2.54 : cm; }
+function zToCm(v){ return zUnit() === 'in' ? v * 2.54 : v; }
+function zTxt(cm, d){ return zDisp(cm).toFixed(d == null ? 1 : d) + ' ' + zUnit(); }
+function wTxt(kg, d){ return wDisp(kg).toFixed(d == null ? 1 : d) + ' ' + wUnit(); }
+
+// ---------- toast ----------
+var toastTimer = null, toastUndoFn = null;
+function showToast(msg, onUndo, label){
+  $('toast-msg').textContent = msg;
+  $('toast-undo').style.display = onUndo ? '' : 'none'; $('toast-undo').textContent = label || 'Undo';
+  $('toast').hidden = false; toastUndoFn = onUndo || null;
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ $('toast').hidden = true; toastUndoFn = null; }, label ? 8000 : 5000);
+}
+$('toast-undo').addEventListener('click', function(){ clearTimeout(toastTimer); $('toast').hidden = true; if (toastUndoFn) toastUndoFn(); toastUndoFn = null; });
+
+// ---------- icons ----------
+var ICONS = {
+  strength: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7v10M19 7v10M2 12h3M19 12h3M8 12h8M5 9.5v5M19 9.5v5"/></svg>',
+  run: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="4.5" r="1.5" fill="currentColor" stroke="none"/><path d="M16 7.5l-3 3-4.5 1.2M16 7.5l2.5 2-1 4.3M8.5 11.7l2.3 4-2 4.8M12.8 15.7l2.4 1-1 3.8"/></svg>',
+  cycle: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17.5" r="3.2"/><circle cx="18.5" cy="17.5" r="3.2"/><path d="M5.5 17.5L10 8h4l4.5 9.5M10 8l2 4h5M12 12l-2.3 5.3"/></svg>',
+  walk: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4a1.8 1.8 0 110 3.6A1.8 1.8 0 0113 4z"/><path d="M12 9l-3 2-1 4M12 9l1 5 3 2M13 14l-2 7M16 16l1 5"/></svg>',
+  activity: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-7 4 14 2-7h6"/></svg>',
+  breakfast: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h12v5a4 4 0 01-4 4H8a4 4 0 01-4-4V8z"/><path d="M16 9h2a2 2 0 010 4h-2M8 2v2M12 2v2"/></svg>',
+  lunch: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18a9 6.5 0 01-9 7 9 6.5 0 01-9-7z"/><path d="M12 11V4"/></svg>',
+  dinner: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v8a2 2 0 002 2 2 2 0 002-2V2M8 12v10M16 2c-1.5 1.5-2 3-2 5s.5 3 2 4v11"/></svg>',
+  snack: '<svg class="exicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8c-3 0-5 2.6-5 6.2S9.2 21 11.7 21c1 0 1.5-.5 2.3-.5s1.3.5 2.3.5c2.5 0 4.7-4.2 4.7-7.8 0-1.9-1-3.4-2.5-4.1"/><path d="M12 8c0-2 1-3 2.5-3"/></svg>'
+};
+var TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg>';
+function getExerciseIcon(type){
+  var t = (type || '').toLowerCase();
+  if (/run/.test(t)) return ICONS.run;
+  if (/cycl|bike|ride/.test(t)) return ICONS.cycle;
+  if (/walk|hike/.test(t)) return ICONS.walk;
+  if (/back|arm|leg|chest|shoulder|strength|gym|lift|upper|lower|full ?body|push|pull|core|weights/.test(t)) return ICONS.strength;
+  return ICONS.activity;
+}
+function getMealIcon(m){ return ICONS[m] || (m === 'preworkout' ? ICONS.breakfast : m === 'postworkout' ? (ICONS.strength || ICONS.snack) : ICONS.snack); }
+
+// ---------- routine: sessions, auto meals, skips, away ----------
+function isAway(d){ var a = state.away; return Object.keys(a).some(function(k){ return d >= a[k].from && d <= a[k].to; }); }
+function skipId(kind, d, key){ return kind + '|' + d + '|' + key; }
+function isSkipped(kind, d, key){ return !!state.skips[skipId(kind, d, key)]; }
+function addSkip(kind, d, key, extra){ return DB.collection('skips').doc(skipId(kind, d, key)).set(Object.assign({ date: d, kind: kind, key: key }, extra || {})); }
+function removeSkip(kind, d, key){ return DB.collection('skips').doc(skipId(kind, d, key)).delete(); }
+
+function planFor(d){ return state.plan ? (state.plan[DAY_KEYS[weekdayMon0(d)]] || []) : null; }
+function defaultDetails(type){
+  var t = (type || '').toLowerCase();
+  if (/run/.test(t)) return { durationMin: 30, intensity: 'moderate', caloriesBurned: 300 };
+  if (/cycl|bike|ride/.test(t)) return { durationMin: 90, intensity: 'moderate', caloriesBurned: 600 };
+  if (/walk|hike/.test(t)) return { durationMin: 90, intensity: 'light', caloriesBurned: 400 };
+  return { durationMin: DEFAULT_SESSION_MIN, intensity: 'moderate', caloriesBurned: 0 };
+}
+function planDetails(type){ var det = (state.plan && state.plan.details) || {}; return det[type] || defaultDetails(type); }
+function sameType(a, b){ return (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase(); }
+function realSessionsOn(d){ return state.exercise.filter(function(x){ return x.date === d && !state.pendingDeletes[x.id]; }); }
+function sessionsOn(d){
+  var out = realSessionsOn(d).map(function(x){ return Object.assign({}, x, { virtual: false }); });
+  var p = planFor(d), start = state.plan && state.plan.startDate;
+  if (p && p.length && (!start || d >= start) && !isAway(d)) {
+    p.forEach(function(type){
+      var key = slugify(type);
+      if (isSkipped('ex', d, key)) return;
+      if (out.some(function(r){ return sameType(r.type, type); })) return;
+      var det = planDetails(type);
+      out.push({ id: 'v|' + d + '|' + key, key: key, date: d, type: type, durationMin: num(det.durationMin) || DEFAULT_SESSION_MIN,
+        intensity: det.intensity || 'moderate', caloriesBurned: num(det.caloriesBurned), notes: 'From routine', virtual: true });
+    });
+  }
+  return out;
+}
+function sessionsIn(a, b){ var out = []; for (var d = a; d <= b; d = addDays(d, 1)) out = out.concat(sessionsOn(d)); return out; }
+function sessionById(id){
+  if (id.indexOf('v|') === 0) { var d = id.split('|')[1]; return sessionsOn(d).filter(function(s){ return s.id === id; })[0] || null; }
+  var x = state.exercise.filter(function(e){ return e.id === id; })[0]; return x ? Object.assign({}, x, { virtual: false }) : null;
+}
+
+function autoMeals(){ return Object.keys(state.meals).map(function(id){ return Object.assign({ id: id }, state.meals[id]); }).filter(function(m){ return m.auto && m.auto.days && m.auto.days.length; }); }
+function baseName(s){ return String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[~\s]+/g, ' ').trim(); }
+function foodOn(d){
+  var real = state.food.filter(function(f){ return f.date === d && !state.pendingDeletes[f.id]; });
+  if (d > todayStr() || isAway(d)) return real;
+  var out = real.slice();
+  autoMeals().forEach(function(m){
+    if (m.auto.start && d < m.auto.start) return;
+    if (m.auto.days.indexOf(DAY_KEYS[weekdayMon0(d)]) < 0) return;
+    if (isSkipped('meal', d, m.id)) return;
+    (m.items || []).forEach(function(it, idx){
+      var meal = it.meal || 'breakfast';
+      if (isSkipped('item', d, m.id + '.' + idx)) return;
+      if (real.some(function(r){ return baseName(r.description) === baseName(it.description); })) return;
+      out.push({ id: 'a|' + d + '|' + m.id + '|' + idx, date: d, meal: meal, description: it.description, calories: num(it.calories),
+        protein: num(it.protein), carbs: num(it.carbs), fat: num(it.fat), auto: true, mealId: m.id, mealName: m.name, idx: idx });
+    });
+  });
+  return out;
+}
+
+// ---------- targets & totals ----------
+function goalTypeNow(){ return state.goals ? (state.goals.goalType || 'maintain') : 'maintain'; }
+function isBuildGoal(t){ return t === 'gain' || t === 'recomp'; }
+function heroTitle(){
+  if (!state.goals) return 'Momentum Coach';
+  var n = (state.goals.name || '').trim(), l = GOAL_LABELS[state.goals.goalType] || 'Coach';
+  return n ? n + ' · ' + l : l;
+}
+function dayTargetsFor(d){
+  var g = state.goals || {}, ss = sessionsOn(d);
+  var rest = !!state.plan && ss.length === 0;
+  var burned = ss.reduce(function(s, x){ return s + num(x.caloriesBurned); }, 0);
+  var extra = Math.round(burned * num(g.eatBack));
+  return { cal: (rest ? Math.max(0, num(g.targetCalories) - 200) : num(g.targetCalories)) + extra, p: num(g.targetProtein),
+    c: (rest ? Math.max(0, num(g.targetCarbs) - 50) : num(g.targetCarbs)) + Math.round(extra / 4), f: num(g.targetFat), rest: rest, burned: burned, extra: extra };
+}
+function readingsLogHtml(){
+  var ds = Object.keys(state.weighins).filter(function(d){ var w = state.weighins[d]; return w && !w.deleted && (num(w.weightKg) || num(w.bodyFatPct) || num(w.restingHr) || num(w.waistCm)); }).sort().reverse();
+  if (!ds.length) return '';
+  var lim = state.readingsAll ? ds.length : 14, f = function(v, dp){ return num(v) ? (+num(v)).toFixed(dp) : '<span class="muted">–</span>'; };
+  return '<div class="card"><h2>All readings</h2><div class="subhead" style="margin:-6px 0 10px">Every weigh-in you’ve logged, newest first. Tap a row to edit it.</div><div class="rl-wrap"><table class="rl"><thead><tr><th>Date</th><th>Weight</th><th>Fat %</th><th>Visc.</th><th>Muscle %</th><th>RHR</th><th>Waist</th></tr></thead><tbody>' +
+    ds.slice(0, lim).map(function(d){ var w = state.weighins[d];
+      return '<tr data-rl="' + d + '"><td>' + parseDateStr(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + '</td><td>' + (num(w.weightKg) ? wDisp(num(w.weightKg)).toFixed(1) : '<span class="muted">–</span>') + '</td><td>' + f(w.bodyFatPct, 1) + '</td><td>' + f(w.visceralFat, 0) + '</td><td>' + f(w.skeletalMusclePct, 1) + '</td><td>' + f(w.restingHr, 0) + '</td><td>' + (num(w.waistCm) ? zDisp(num(w.waistCm)).toFixed(1) : '<span class="muted">–</span>') + '</td></tr>'; }).join('') +
+    '</tbody></table></div>' + (ds.length > lim ? '<button type="button" class="btn small" data-rl-all style="margin-top:10px">Show all ' + ds.length + '</button>' : '') + '</div>';
+}
+document.addEventListener('click', function(e){
+  if (e.target.closest('[data-rl-all]')) { state.readingsAll = true; renderProgress(); return; }
+  var r = e.target.closest('tr[data-rl]'); if (r) { $('pw-date').value = r.dataset.rl; prefillWeighin(); $('pw-form').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  var p = e.target.closest('[data-wkp]'); if (p) { try { localStorage.setItem('momentum-wk-period', p.dataset.wkp); } catch(_){} renderToday(); }
+});
+function periodSoFarHtml(today){
+  var per = 'week'; try { per = localStorage.getItem('momentum-wk-period') || 'week'; } catch(e){}
+  var td = parseDateStr(today), y = td.getFullYear(), m = td.getMonth(), start, end, fmt = function(n){ return Math.round(n).toLocaleString('en-GB'); };
+  if (per === 'month') { start = today.slice(0, 8) + '01'; end = addDays(m === 11 ? (y + 1) + '-01-01' : y + '-' + String(m + 2).padStart(2, '0') + '-01', -1); }
+  else if (per === 'year') { start = y + '-01-01'; end = y + '-12-31'; }
+  else { per = 'week'; start = startOfWeek(today); end = addDays(start, 6); }
+  var groups = [], gi = {}, eat = 0, tgt = 0, run = 0, prot = 0, logged = 0, first = null;
+  for (var d = start; d <= today; d = addDays(d, 1)) {
+    var key, label, dt = parseDateStr(d);
+    if (per === 'week') { key = d; label = dt.toLocaleDateString('en-GB', { weekday: 'short' }); }
+    else if (per === 'month') { var wk = startOfWeek(d); key = wk; label = 'w/c ' + parseDateStr(wk < start ? start : wk).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
+    else { key = d.slice(0, 7); label = dt.toLocaleDateString('en-GB', { month: 'short' }); }
+    if (!gi[key]) { gi[key] = { label: label, eat: 0, tg: 0, n: 0, today: false }; groups.push(gi[key]); }
+    var G = gi[key]; if (d === today) G.today = true;
+    var t = dayTotalsFor(d); if (!t.n) continue;
+    if (!first) first = d;
+    var g = dayTargetsFor(d); G.eat += t.cal; G.tg += g.cal; G.n++; eat += t.cal; tgt += g.cal; prot += t.p; logged++;
+  }
+  if (!logged || !(tgt > 0)) return '';
+  groups.forEach(function(G){ if (G.n) { G.diff = G.eat - G.tg; run += G.diff; G.run = run; } });
+  if (per !== 'week') groups = groups.filter(function(G){ return G.n || G.today; });
+  var remTg = 0, remDays = 0; for (var dd = addDays(today, 1); dd <= end; dd = addDays(dd, 1)) { if (isAway(dd)) continue; remTg += dayTargetsFor(dd).cal; remDays++; }
+  var tolFor = function(t){ return Math.max(150, t * 0.03); }, cumT = 0, tol = tolFor(tgt), st = Math.abs(run) <= tol ? 'on' : run < 0 ? 'under' : 'over';
+  var sign = function(n){ return (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n)); };
+  var unit = { week: 'Day', month: 'Week', year: 'Month' }[per];
+  var head = st === 'on' ? 'On track for the ' + per : run < 0 ? 'Under for the ' + per + ' so far' : 'Over for the ' + per + ' so far';
+  var range = per === 'week' ? parseDateStr(start).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ' – ' + parseDateStr(end).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+    : per === 'month' ? td.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : String(y);
+  var seg = '<div class="wkseg">' + ['week','month','year'].map(function(p){ return '<button type="button" data-wkp="' + p + '"' + (p === per ? ' class="on"' : '') + '>' + p.charAt(0).toUpperCase() + p.slice(1) + '</button>'; }).join('') + '</div>';
+  return '<div class="card wk-card"><div class="wk-top"><h2>This ' + per + ' so far</h2>' + seg + '</div><div class="subhead" style="margin:-2px 0 12px">' + range + ' · ' + unit.toLowerCase() + 's add up as you go' + (per !== 'week' && first > start ? ' · logging since ' + parseDateStr(first).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '') + '</div>' +
+    '<div class="wk-head ' + st + '"><div class="wk-big">' + sign(run) + '<small>kcal</small></div><div><b>' + head + '</b><span>' + fmt(eat) + ' eaten of ' + fmt(tgt) + ' target · ' + logged + ' day' + (logged === 1 ? '' : 's') + ' logged</span></div></div>' +
+    '<div class="wk-table"><div class="wk-row wk-th"><span>' + unit + '</span><span>Eaten</span><span>Target</span><span>' + unit + '</span><span>Running</span></div>' +
+    groups.map(function(G){ if (!G.n) return '<div class="wk-row muted"><span>' + G.label + (G.today ? ' (today)' : '') + '</span><span class="wk-none">Nothing logged</span></div>';
+      cumT += G.tg; var dt = tolFor(G.tg / G.n) * Math.sqrt(G.n), rt = tolFor(cumT);
+      return '<div class="wk-row' + (G.today ? ' today' : '') + '"><span>' + G.label + (G.today ? ' <em>so far</em>' : '') + '</span><span>' + fmt(G.eat) + '</span><span>' + fmt(G.tg) + '</span><span class="' + (G.diff < -dt ? 'u' : G.diff > dt ? 'o' : 'k') + '">' + sign(G.diff) + '</span><span class="run ' + (Math.abs(G.run) <= rt ? 'k' : G.run < 0 ? 'u' : 'o') + '">' + sign(G.run) + '</span></div>'; }).join('') + '</div>' +
+    '<p class="hint" style="margin:10px 0 0">Protein: ' + fmt(prot / logged) + ' g a day on average (target ' + fmt(num((state.goals || {}).targetProtein)) + ' g).' +
+    ' Average ' + fmt(eat / logged) + ' kcal a day against ' + fmt(tgt / logged) + '.' +
+    (remDays ? (Math.abs(run / remDays) <= 500 ? ' To finish the ' + per + ' on target, aim for about <b>' + fmt((remTg - run) / remDays) + ' kcal</b> a day on the ' + remDays + ' day' + (remDays === 1 ? '' : 's') + ' left.'
+      : ' That’s too much to make up safely, so just hit each day’s target from here.') : '') + '</p></div>';
+}
+function weekSoFarHtml(today){
+  var ws = startOfWeek(today), rows = [], eat = 0, tgt = 0, run = 0, prot = 0, logged = 0, fmt = function(n){ return Math.round(n).toLocaleString('en-GB'); };
+  for (var i = 0; i < 7; i++) { var d = addDays(ws, i); if (d > today) break;
+    var t = dayTotalsFor(d), g = dayTargetsFor(d), dn = parseDateStr(d).toLocaleDateString('en-GB', { weekday: 'short' });
+    if (!t.n) { rows.push({ d: dn, none: true, today: d === today }); continue; }
+    var diff = t.cal - g.cal; eat += t.cal; tgt += g.cal; run += diff; prot += t.p; logged++;
+    rows.push({ d: dn, eat: t.cal, tg: g.cal, diff: diff, run: run, today: d === today }); }
+  if (!logged || !(tgt > 0)) return '';
+  var remTg = 0, remDays = 0; for (var j = 0; j < 7; j++) { var dd = addDays(ws, j); if (dd > today) { remTg += dayTargetsFor(dd).cal; remDays++; } }
+  var tol = Math.max(150, tgt * 0.03), state_ = Math.abs(run) <= tol ? 'on' : run < 0 ? 'under' : 'over';
+  var sign = function(n){ return (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n)); };
+  var head = state_ === 'on' ? 'On track for the week' : run < 0 ? 'Under for the week so far' : 'Over for the week so far';
+  var html = '<div class="card wk-card"><h2>This week so far</h2><div class="subhead" style="margin:-6px 0 12px">' + parseDateStr(ws).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ' – ' +
+    parseDateStr(addDays(ws, 6)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ' · days add up as you go</div>' +
+    '<div class="wk-head ' + state_ + '"><div class="wk-big">' + sign(run) + '<small>kcal</small></div><div><b>' + head + '</b><span>' + fmt(eat) + ' eaten of ' + fmt(tgt) + ' target · ' + logged + ' day' + (logged === 1 ? '' : 's') + '</span></div></div>' +
+    '<div class="wk-table"><div class="wk-row wk-th"><span>Day</span><span>Eaten</span><span>Target</span><span>Day</span><span>Running</span></div>' +
+    rows.map(function(r){ return r.none ? '<div class="wk-row muted"><span>' + r.d + (r.today ? ' (today)' : '') + '</span><span class="wk-none">Nothing logged</span></div>'
+      : '<div class="wk-row' + (r.today ? ' today' : '') + '"><span>' + r.d + (r.today ? ' <em>so far</em>' : '') + '</span><span>' + fmt(r.eat) + '</span><span>' + fmt(r.tg) + '</span><span class="' + (r.diff < -tol / 2 ? 'u' : r.diff > tol / 2 ? 'o' : 'k') + '">' + sign(r.diff) + '</span><span class="run ' + (Math.abs(r.run) <= tol ? 'k' : r.run < 0 ? 'u' : 'o') + '">' + sign(r.run) + '</span></div>'; }).join('') + '</div>' +
+    '<p class="hint" style="margin:10px 0 0">Protein: ' + fmt(prot / logged) + ' g a day on average (target ' + fmt(num((state.goals || {}).targetProtein)) + ' g).' +
+    (remDays ? ' To finish the week on target, aim for about <b>' + fmt((remTg - run) / remDays) + ' kcal</b> a day on the ' + remDays + ' day' + (remDays === 1 ? '' : 's') + ' left.' : '') + '</p></div>';
+  return html;
+}
+function dayTotalsFor(d){
+  var items = foodOn(d), meals = {};
+  items.forEach(function(f){ meals[f.meal] = 1; });
+  function sum(k){ return items.reduce(function(s, f){ return s + num(f[k]); }, 0); }
+  return { n: items.length, meals: Object.keys(meals).length, cal: sum('calories'), p: sum('protein'), c: sum('carbs'), f: sum('fat') };
+}
+function weightAvgEnding(end, days){
+  var v = [];
+  for (var i = 0; i < days; i++) { var r = state.weighins[addDays(end, -i)]; if (r && num(r.weightKg) > 0) v.push(num(r.weightKg)); }
+  return { n: v.length, avg: v.length ? v.reduce(function(a, b){ return a + b; }, 0) / v.length : null };
+}
+function currentWeight(){
+  var a = weightAvgEnding(todayStr(), 7); if (a.n) return a.avg;
+  var keys = Object.keys(state.weighins).sort();
+  for (var i = keys.length - 1; i >= 0; i--) if (num(state.weighins[keys[i]].weightKg) > 0) return num(state.weighins[keys[i]].weightKg);
+  return state.goals ? num(state.goals.currentWeight) : 0;
+}
+function weeklyRate(){
+  var t = todayStr(), a = weightAvgEnding(t, 7), b = weightAvgEnding(addDays(t, -21), 7);
+  if (a.n >= 2 && b.n >= 2) return { rate: (a.avg - b.avg) / 3, basis: '4-week trend' };
+  var c = weightAvgEnding(addDays(t, -7), 7);
+  if (a.n >= 2 && c.n >= 2) return { rate: a.avg - c.avg, basis: '2-week trend' };
+  return null;
+}
+function etaFor(targetKg, cur, rr){
+  if (!rr || !rr.rate) return null;
+  var weeks = (targetKg - cur) / rr.rate;
+  if (!isFinite(weeks) || weeks <= 0 || weeks > 104) return null;
+  var d = parseDateStr(todayStr()); d.setDate(d.getDate() + Math.round(weeks * 7));
+  return d.toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'});
+}
+
+// ---------- tabs ----------
+$('tabbar').addEventListener('click', function(e){
+  var btn = e.target.closest('button[data-tab]'); if (!btn) return;
+  goToTab(btn.dataset.tab);
+});
+function goToTab(name){
+  var navName = name === 'insights' ? 'progress' : name;
+  document.querySelectorAll('nav.tabbar button').forEach(function(b){ b.classList.toggle('active', b.dataset.tab === navName); });
+  document.querySelectorAll('.view').forEach(function(v){ v.classList.toggle('active', v.id === 'view-' + name); });
+  window.scrollTo(0, 0);
+  if (name === 'food' && !state.editingFoodId) { state.foodDate = todayStr(); $('food-date').value = todayStr(); $('food-meal').value = defaultMeal(); renderFood(); }
+  if (name === 'exercise' && !state.editingExerciseId) $('ex-date').value = todayStr();
+  if (name === 'progress') { $('pw-date').value = todayStr(); prefillWeighin(); renderProgress(); }
+  if (name === 'insights') renderInsights();
+  if (name === 'coach') renderCoachTab();
+}
+document.addEventListener('click', function(e){ var sb = e.target.closest('[data-sub]'); if (sb) { goToTab(sb.dataset.sub); return; }
+  if (e.target.closest('#gear-btn')) { goToTab('goals'); return; } if (e.target.closest('[data-back-today]')) { goToTab('coach'); return; }
+  if (e.target.closest('[data-goto-coach]')) { goToTab('coach'); return; } });
