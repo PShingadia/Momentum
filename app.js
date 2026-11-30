@@ -318,10 +318,9 @@ function quickWeighForm(){
   return '<form class="qw-form" id="qw-form"><div class="qw-row"><input type="number" id="qw-weight" step="0.1" min="0" placeholder="Weight ' + wUnit() + '" inputmode="decimal" required>' +
     '<button type="submit" class="btn primary">Save</button></div></form>';
 }
-function sessionActions(s){
-  return '<div class="btn-row" style="margin-top:6px">' +
-    '<button type="button" class="btn small" data-move="' + escapeHtml(s.id) + '">Move</button>' +
-    '<button type="button" class="btn small" data-skip="' + escapeHtml(s.id) + '">' + (!s.virtual ? 'Remove' : s.date < todayStr() ? 'I skipped it' : (s.date === todayStr() ? 'Skip today' : 'Skip')) + '</button></div>';
+function sessionActions(s){ // revealed by swiping the row left
+  return '<div class="swipe-acts"><button type="button" class="sa-move" data-move="' + escapeHtml(s.id) + '" tabindex="-1">Move</button>' +
+    '<button type="button" class="sa-del" data-skip="' + escapeHtml(s.id) + '" tabindex="-1">' + (!s.virtual ? 'Delete' : s.date < todayStr() ? 'I skipped it' : 'Skip') + '</button></div>';
 }
 function buildChecklistHtml(p){
   var hour = new Date().getHours(), today = todayStr(), w = p.weighinToday, build = isBuildGoal(p.goalType), items = [];
@@ -349,7 +348,7 @@ function buildChecklistHtml(p){
       if (build && s.virtual && hour < 17 && !/walk/i.test(s.type)) msg += ' Have some carbs 1–2 hours before, like a banana and 50g oats.';
       if (/cycl|bike|ride/i.test(s.type)) msg += ' Bike ride today: eat a bit more, such as a bagel and a banana.';
       if (!s.virtual && s.notes && /^Moved/.test(s.notes)) msg += ' (' + escapeHtml(s.notes) + ')';
-      items.push({ label: escapeHtml(s.type), done: true, msg: msg, custom: sessionActions(s) });
+      items.push({ label: escapeHtml(s.type), done: true, msg: msg, acts: sessionActions(s) });
     });
   }
   var eaten = Math.round(p.consumedCal), target = Math.round(p.targetCal), diff = target - eaten;
@@ -376,13 +375,14 @@ function buildChecklistHtml(p){
     '<div><div class="pct">' + Math.round(pc * 100) + '%</div><div class="sub">' + doneCount + ' of ' + items.length + ' done today</div></div></div><div class="checklist">';
   var show = p.collapseDone ? items.filter(function(it){ return !it.done; }) : items, hid = p.collapseDone ? items.filter(function(it){ return it.done; }) : [];
   if (p.collapseDone && !show.length) html += '<p class="hint" style="margin:6px 0 0">All done for today. Nice work.</p>';
+  function wrapAct(it, h){ return it.acts ? '<div class="swipe">' + it.acts + h.replace('class="check-item', 'class="check-item swipe-row') + '</div>' : h; }
   show.forEach(function(it){
-    html += '<div class="check-item' + (it.done ? ' done' : '') + '"' + (it.go ? ' data-goto-tab="' + it.go + '"' : '') + '>' +
+    html += wrapAct(it, '<div class="check-item' + (it.done ? ' done' : '') + '"' + (it.go ? ' data-goto-tab="' + it.go + '"' : '') + '>' +
       '<div class="check-dot">' + (it.done ? TICK : '') + '</div><div class="check-body"><div class="check-label">' + it.label + '</div>' +
-      (it.msg ? '<div class="check-msg">' + it.msg + '</div>' : '') + (it.go ? '<div class="check-go">Open Food ›</div>' : '') + (it.custom || '') + '</div></div>';
+      (it.msg ? '<div class="check-msg">' + it.msg + '</div>' : '') + (it.go ? '<div class="check-go">Open Food ›</div>' : '') + (it.custom || '') + '</div></div>');
   });
   if (hid.length) html += '<details class="done-fold"><summary>✓ ' + hid.length + ' done: ' + hid.map(function(it){ return String(it.label).replace(/<[^>]+>/g, ''); }).join(', ') + '</summary>' +
-    hid.map(function(it){ return '<div class="check-item done"><div class="check-dot">' + TICK + '</div><div class="check-body"><div class="check-label">' + it.label + '</div>' + (it.msg ? '<div class="check-msg">' + it.msg + '</div>' : '') + (it.custom || '') + '</div></div>'; }).join('') + '</details>';
+    hid.map(function(it){ return wrapAct(it, '<div class="check-item done"><div class="check-dot">' + TICK + '</div><div class="check-body"><div class="check-label">' + it.label + '</div>' + (it.msg ? '<div class="check-msg">' + it.msg + '</div>' : '') + (it.custom || '') + '</div></div>'); }).join('') + '</details>';
   return html + '</div></div>';
 }
 
@@ -656,9 +656,9 @@ function renderFood(){
     items.forEach(function(f){ if (f.auto) autoIds[f.mealId] = f.mealName; });
     html += '<div class="meal-group"><div class="meal-group-head"><h3>' + getMealIcon(meal) + MEAL_LABELS[meal] + '</h3><span class="totals">' + Math.round(mc) + ' kcal</span></div>';
     items.forEach(function(f){
-      html += '<div class="entry" data-edit-food="' + escapeHtml(f.id) + '"><div class="desc"><div class="desc-text">' + escapeHtml(f.description) +
+      html += '<div class="swipe"><button type="button" class="swipe-del" data-delete-food="' + escapeHtml(f.id) + '" tabindex="-1">' + (f.auto ? 'Skip today' : 'Delete') + '</button><div class="entry swipe-row" data-edit-food="' + escapeHtml(f.id) + '"><div class="desc"><div class="desc-text">' + escapeHtml(f.description) +
         '<div class="sub">' + (f.auto ? 'Auto · ' : '') + [Math.round(num(f.protein)) + 'g P', Math.round(num(f.carbs)) + 'g C', Math.round(num(f.fat)) + 'g F'].join(' · ') + '</div></div></div>' +
-        '<div class="nums">' + Math.round(num(f.calories)) + ' kcal</div><button type="button" class="btn danger" data-delete-food="' + escapeHtml(f.id) + '">' + (f.auto ? 'Skip' : 'Remove') + '</button></div>';
+        '<div class="nums">' + Math.round(num(f.calories)) + ' kcal</div></div></div>';
     });
     Object.keys(autoIds).forEach(function(mid){ if (setLast[mid] !== meal) return; var gs = setGroups[mid] || [meal];
       html += '<button type="button" class="btn small meal-skip" data-skip-meal="' + escapeHtml(mid) + '">Didn’t have ' + escapeHtml((autoIds[mid] || 'this meal').toLowerCase()) + ' today' +
@@ -666,8 +666,9 @@ function renderFood(){
     if (notToday && items.some(function(f){ return !f.auto; })) html += '<button type="button" class="btn small" data-copy-meal="' + meal + '" style="margin-top:6px">Copy ' + MEAL_LABELS[meal].toLowerCase() + ' to today</button>';
     html += '</div>';
   });
-  el.innerHTML = html + '<p class="hint">Tap an item to edit it. “Auto” items come from a saved meal set to every day.</p>';
+  el.innerHTML = html + '<p class="hint">Tap an item to edit it, or swipe it left to delete. “Auto” items come from a saved meal set to every day.</p>';
   try { renderSavedMeals(); } catch (e) {}
+  try { foodDetailsUi(); } catch (e) {}
 }
 function copyEntriesToToday(entries){
   var now = new Date().toISOString();
@@ -677,9 +678,27 @@ function copyEntriesToToday(entries){
 $('food-copy-day').addEventListener('click', function(e){ if (e.target.closest('#copy-day-btn')) copyEntriesToToday(foodOn(state.foodDate).filter(function(f){ return !f.auto; })); });
 $('food-prev').addEventListener('click', function(){ state.foodDate = addDays(state.foodDate, -1); renderFood(); });
 $('food-next').addEventListener('click', function(){ state.foodDate = addDays(state.foodDate, 1); renderFood(); });
+/* swipe an entry left to reveal Delete (or Skip today for automatic items); tap it to confirm */
+(function(){
+  var cur = null, x0 = 0, y0 = 0, dx = 0, mode = '', openEl = null, moved = false;
+  function SWof(el){ var a = el && (el.querySelector('.swipe-acts') || el.querySelector('.swipe-del')); return a ? a.offsetWidth : 96; }
+  function setX(el, x, anim){ var e = el.querySelector('.swipe-row'); e.style.transition = anim ? 'transform .2s ease' : 'none'; e.style.transform = x ? 'translateX(' + x + 'px)' : ''; el.classList.toggle('open', x < 0); }
+  function closeOpen(except){ if (openEl && openEl !== except) { setX(openEl, 0, true); openEl = null; } }
+  var list = document;
+  list.addEventListener('touchstart', function(e){ var s = e.target.closest('.swipe'); if (!s || e.target.closest('.swipe-del,.swipe-acts')) return; cur = s; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; mode = ''; moved = false; closeOpen(s); }, { passive: true });
+  list.addEventListener('touchmove', function(e){ if (!cur) return; var tx = e.touches[0].clientX - x0, ty = e.touches[0].clientY - y0;
+    if (!mode) { if (Math.abs(tx) > 8 && Math.abs(tx) > Math.abs(ty) * 1.3) mode = 'h'; else if (Math.abs(ty) > 8) { mode = 'v'; } }
+    if (mode !== 'h') return; e.preventDefault(); moved = true;
+    var SW = SWof(cur), base = cur === openEl ? -SW : 0; dx = Math.max(-SW * 1.3, Math.min(0, base + tx)); setX(cur, dx, false); }, { passive: false });
+  list.addEventListener('touchend', function(){ if (!cur) return; var SW = SWof(cur); if (mode === 'h') { if (dx < -SW / 2) { setX(cur, -SW, true); openEl = cur; } else { setX(cur, 0, true); if (openEl === cur) openEl = null; } }
+    var c = cur; cur = null; if (moved) { c.dataset.justSwiped = '1'; setTimeout(function(){ delete c.dataset.justSwiped; }, 350); } });
+  document.addEventListener('click', function(e){ if (openEl && !e.target.closest('.swipe.open .swipe-del,.swipe.open .swipe-acts')) { var was = openEl; closeOpen(); if (e.target.closest('.swipe') === was) { e.stopPropagation(); e.preventDefault(); } } }, true);
+  window.__swipe = { open: function(el){ closeOpen(el); setX(el, -SWof(el), true); openEl = el; } };
+})();
 $('food-list').addEventListener('click', function(e){
   var del = e.target.closest('[data-delete-food]');
   if (del) { removeFood(del.dataset.deleteFood); return; }
+  var sw = e.target.closest('.swipe'); if (sw && sw.dataset.justSwiped) return;
   var sm = e.target.closest('[data-skip-meal]');
   if (sm) { var mid = sm.dataset.skipMeal, d = state.foodDate; addSkip('meal', d, mid); showToast('Skipped for ' + friendlyDate(d).toLowerCase() + '.', function(){ removeSkip('meal', d, mid); }); return; }
   var cm = e.target.closest('[data-copy-meal]');
@@ -690,25 +709,33 @@ function removeFood(id){
   if (id.indexOf('a|') === 0) { var p = id.split('|'), key = p[2] + '.' + p[3]; addSkip('item', p[1], key); showToast('Skipped for that day.', function(){ removeSkip('item', p[1], key); }); }
   else scheduleDelete(id, 'food', 'Entry removed.');
 }
-function showAddTab(name){
-  document.querySelectorAll('[data-addtab]').forEach(function(b){ b.classList.toggle('on', b.dataset.addtab === name); });
-  document.querySelectorAll('[data-addpanel]').forEach(function(p){ p.hidden = p.dataset.addpanel !== name; });
+function showMeals(open){ $('more-meals').hidden = !open; $('meals-toggle').setAttribute('aria-expanded', String(!!open)); $('meals-toggle').classList.toggle('on', !!open); }
+$('meals-toggle').addEventListener('click', function(){ showMeals($('more-meals').hidden); });
+function foodDetailsUi(){
+  var has = !!(state.editingFoodId || state.editingAuto || ($('food-desc').value.trim() && $('food-sugg').hidden));
+  $('food-details').hidden = !has;
+  var ml = { breakfast: 'breakfast', preworkout: 'pre-workout', postworkout: 'post-workout', lunch: 'lunch', dinner: 'dinner', snack: 'snacks' }[$('food-meal').value] || 'log';
+  $('food-submit').textContent = state.editingFoodId || state.editingAuto ? 'Save changes' : 'Add to ' + ml;
+  var fav = !!state.foods[slugify($('food-desc').value.trim())] && !!$('food-desc').value.trim();
+  $('food-save-star').textContent = fav ? '★' : '☆'; $('food-save-star').setAttribute('aria-pressed', String(fav)); $('food-save-star').classList.toggle('on', fav);
 }
-document.querySelector('.add-tabs').addEventListener('click', function(e){ var b = e.target.closest('[data-addtab]'); if (b) showAddTab(b.dataset.addtab); });
+$('food-meal').addEventListener('change', foodDetailsUi);
+$('food-clear').addEventListener('click', function(){ clearFoodForm(); $('food-desc').focus(); });
 function startEditFood(id){
   var f = foodOn(state.foodDate).filter(function(x){ return x.id === id; })[0]; if (!f) return;
-  state.editingFoodId = f.auto ? null : id; state.editingAuto = f.auto ? { date: f.date, key: f.mealId + '.' + f.idx } : null;
+  state.editingRawId = id; state.editingFoodId = f.auto ? null : id; state.editingAuto = f.auto ? { date: f.date, key: f.mealId + '.' + f.idx } : null;
   $('food-date').value = f.date; $('food-meal').value = f.meal; $('food-desc').value = f.description;
   $('food-cal').value = f.calories || ''; $('food-protein').value = f.protein || ''; $('food-carbs').value = f.carbs || ''; $('food-fat').value = f.fat || '';
   $('food-servings').value = 1; state.foodBase = null; updateFoodFormMode(true);
-  showAddTab('manual'); $('add-food-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  foodDetailsUi(); $('add-food-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function clearFoodForm(){
   ['food-desc','food-cal','food-protein','food-carbs','food-fat'].forEach(function(i){ $(i).value = ''; });
   $('food-servings').value = 1; state.foodBase = null; state.editingFoodId = null; state.editingAuto = null; $('food-date').value = state.foodDate; updateFoodFormMode(false);
 }
-function updateFoodFormMode(editing){ $('food-edit-note').hidden = !editing; document.querySelector('#food-form button[type=submit]').textContent = editing ? 'Save changes' : 'Add entry'; }
+function updateFoodFormMode(editing){ $('food-edit-note').hidden = !editing; foodDetailsUi(); }
 $('food-edit-cancel').addEventListener('click', clearFoodForm);
+$('food-edit-del').addEventListener('click', function(){ var id = state.editingRawId; if (!id) return; clearFoodForm(); removeFood(id); });
 $('food-form').addEventListener('submit', function(e){
   e.preventDefault();
   var data = { date: $('food-date').value || todayStr(), meal: $('food-meal').value, description: $('food-desc').value.trim(), calories: num($('food-cal').value),
@@ -738,8 +765,12 @@ function saveFavourite(f){
     useCount: ex ? num(ex.useCount) + 1 : 1, lastUsed: new Date().toISOString() });
 }
 $('food-save-star').addEventListener('click', function(){
-  var name = $('food-desc').value.trim(); if (!name) { showToast('Add a description first.'); return; }
-  saveFavourite({ name: name, calories: $('food-cal').value, protein: $('food-protein').value, carbs: $('food-carbs').value, fat: $('food-fat').value }); showToast('Saved to favourites.');
+  var name = $('food-desc').value.trim(); if (!name) { showToast('Find or type a food first.'); return; }
+  var id = slugify(name);
+  if (state.foods[id]) { DB.collection('foods').doc(id).delete(); showToast('Removed from favourites.'); }
+  else { var b = state.foodBase, m = num($('food-servings').value) || 1;
+    saveFavourite({ name: name, calories: b ? b.cal : num($('food-cal').value) / m, protein: b ? b.p : num($('food-protein').value) / m, carbs: b ? b.c : num($('food-carbs').value) / m, fat: b ? b.f : num($('food-fat').value) / m }); showToast('Saved to favourites.'); }
+  setTimeout(foodDetailsUi, 50);
 });
 function renderFoodSuggestions(){ if (document.activeElement === $('food-desc')) showFoodSugg(); }
 /* ---- Food suggestions: your frequent foods, favourites and trip foods, with macros ---- */
@@ -761,57 +792,83 @@ function foodCandidates(date, meal){
   return Object.keys(m).map(function(k){ var c = m[k]; c.score = Math.min(c.count, 20) + (c.fav ? 3 + Math.min(c.uses, 20) * 0.4 : 0) + (c.pack ? 4 : 0)
     + (c.meals[meal] ? 2 + Math.min(c.meals[meal], 10) * 0.5 : 0) + (c.last && c.last >= recent ? 2 : 0); return c; }).filter(function(c){ return c.mac; });
 }
-var FS = { list: [] };
-function showFoodSugg(){
-  var box = $('food-sugg'), q = $('food-desc').value.trim().toLowerCase(), date = $('food-date').value || state.foodDate || todayStr(), meal = $('food-meal').value;
-  var all = foodCandidates(date, meal), toks = q.split(/\s+/).filter(Boolean), list;
-  if (toks.length) list = all.filter(function(c){ var n = c.name.toLowerCase(); return toks.every(function(t){ return n.indexOf(t) >= 0; }); })
-    .map(function(c){ var n = c.name.toLowerCase(); c.rank = c.score + (n.indexOf(q) === 0 ? 6 : 0) + (n === q ? 10 : 0); return c; })
-    .sort(function(a, b){ return b.rank - a.rank; }).slice(0, 8);
-  else list = all.sort(function(a, b){ return b.score - a.score; }).slice(0, 8);
-  FS.list = list;
-  if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
-  var mealName = { breakfast: 'breakfast', preworkout: 'pre-workout', postworkout: 'post-workout', lunch: 'lunch', dinner: 'dinner', snack: 'a snack' }[meal] || meal;
-  box.innerHTML = '<div class="fs-h">' + (toks.length ? 'Matching foods' : 'Your usual foods for ' + escapeHtml(mealName)) + '</div>' + list.map(function(c, i){
-    var tags = (c.fav ? '<span class="tag">★</span>' : '') + (c.pack ? '<span class="tag trip">' + escapeHtml(c.pack) + '</span>' : '');
-    var info = Math.round(c.mac.cal) + ' kcal · ' + Math.round(c.mac.p) + 'P ' + Math.round(c.mac.c) + 'C ' + Math.round(c.mac.f) + 'F' + (c.count ? ' · eaten ' + c.count + '×' : '');
-    return '<button type="button" role="option" data-fs="' + i + '">' + escapeHtml(c.name) + tags + '<small>' + info + '</small></button>'; }).join('');
-  box.hidden = false;
+var FS = { list: [], prodQ: '', prod: null, prodState: '', timer: 0 };
+function commonMatches(q){
+  var toks = q.split(/\s+/).filter(Boolean); if (!toks.length || !window.COMMON_FOODS) return [];
+  return window.COMMON_FOODS.map(function(r){ var n = r[0].toLowerCase(), all = toks.every(function(t){ return n.indexOf(t) >= 0 || (t.length > 3 && n.indexOf(t.replace(/e?s$/, '')) >= 0); });
+    return all ? { name: r[0], portion: r[1], mac: { cal: r[2], p: r[3], c: r[4], f: r[5] }, rank: (n.indexOf(q) === 0 ? 10 : 0) + (n.split(/[ ,/(]+/).indexOf(toks[0]) >= 0 ? 4 : 0) + (n.indexOf('medium') >= 0 ? 1 : 0) - n.length / 40 } : null; })
+    .filter(Boolean).sort(function(a, b){ return b.rank - a.rank; }).slice(0, 6);
 }
-function hideFoodSugg(){ $('food-sugg').hidden = true; }
+function productSearchSoon(q){
+  clearTimeout(FS.timer);
+  if (q.length < 3 || !window.FoodSearch || !window.FoodSearch.searchProducts) { FS.prodQ = ''; FS.prod = null; FS.prodState = ''; return; }
+  if (q === FS.prodQ) return;
+  FS.prodQ = q; FS.prod = null; FS.prodState = 'busy';
+  FS.timer = setTimeout(function(){
+    window.FoodSearch.searchProducts(q).then(function(list){ if (FS.prodQ !== q) return; FS.prod = list; FS.prodState = 'done'; showFoodSugg(true); })
+      .catch(function(){ if (FS.prodQ !== q) return; FS.prod = []; FS.prodState = navigator.onLine === false ? 'offline' : 'error'; showFoodSugg(true); });
+  }, 600);
+}
+function showFoodSugg(fromSearch){
+  var box = $('food-sugg'), raw = $('food-desc').value.trim(), q = raw.toLowerCase(), date = $('food-date').value || state.foodDate || todayStr(), meal = $('food-meal').value;
+  if (fromSearch !== true && document.activeElement !== $('food-desc')) return;
+  var all = foodCandidates(date, meal), toks = q.split(/\s+/).filter(Boolean), yours;
+  if (toks.length) yours = all.filter(function(c){ var n = c.name.toLowerCase(); return toks.every(function(t){ return n.indexOf(t) >= 0; }); })
+    .map(function(c){ var n = c.name.toLowerCase(); c.rank = c.score + (n.indexOf(q) === 0 ? 6 : 0) + (n === q ? 10 : 0); return c; })
+    .sort(function(a, b){ return b.rank - a.rank; }).slice(0, 5);
+  else yours = all.sort(function(a, b){ return b.score - a.score; }).slice(0, 8);
+  var common = toks.length ? commonMatches(q) : [];
+  if (fromSearch !== true) productSearchSoon(q);
+  var prods = toks.length && FS.prodQ === q && FS.prod ? FS.prod : [];
+  FS.list = [];
+  var mealName = { breakfast: 'breakfast', preworkout: 'pre-workout', postworkout: 'post-workout', lunch: 'lunch', dinner: 'dinner', snack: 'a snack' }[meal] || meal;
+  function row(c, kind, extra){ var i = FS.list.push(Object.assign({ kind: kind }, c)) - 1;
+    var info = Math.round(c.mac.cal) + ' kcal · ' + Math.round(c.mac.p) + 'P ' + Math.round(c.mac.c) + 'C ' + Math.round(c.mac.f) + 'F';
+    return '<div class="fs-row"><button type="button" role="option" data-fs="' + i + '">' + escapeHtml(c.name) + (extra || '') + '<small>' + (c.portion ? escapeHtml(c.portion) + ' · ' : '') + info + '</small></button>' +
+      (kind === 'yours' && c.fav ? '<button type="button" class="fs-star" data-fsunfav="' + escapeHtml(slugify(c.name)) + '" aria-label="Remove from favourites">★</button>' : '') + '</div>'; }
+  var h = '';
+  if (yours.length) h += '<div class="fs-h">' + (toks.length ? 'Yours' : 'Your usual foods for ' + escapeHtml(mealName)) + '</div>' + yours.map(function(c){
+    return row(c, 'yours', (c.pack ? '<span class="tag trip">' + escapeHtml(c.pack) + '</span>' : '') + (c.count ? '<span class="cnt">' + c.count + '×</span>' : '')); }).join('');
+  if (common.length) h += '<div class="fs-h">Common foods</div>' + common.map(function(c){ return row(c, 'common'); }).join('');
+  if (toks.length && q.length >= 3) {
+    h += '<div class="fs-h">Brands &amp; products</div>';
+    if (prods.length) h += prods.map(function(c){ return row(c, 'product'); }).join('');
+    else h += '<div class="fs-note">' + (FS.prodState === 'busy' || FS.prodQ !== q ? 'Searching…' : FS.prodState === 'offline' ? 'Offline: products need signal.' : FS.prodState === 'error' ? 'Product search didn’t respond.' : 'No products found.') + '</div>';
+  }
+  if (toks.length) h += '<button type="button" class="fs-own" data-fsown>✏️ Enter “' + escapeHtml(raw) + '” with my own numbers</button>';
+  if (!h) { box.hidden = true; box.innerHTML = ''; return; }
+  box.innerHTML = h; box.hidden = false;
+}
+function hideFoodSugg(){ $('food-sugg').hidden = true; foodDetailsUi(); }
 function pickFoodSugg(i){ var c = FS.list[i]; if (!c) return;
-  $('food-desc').value = c.name; $('food-servings').value = 1; state.foodBase = { cal: c.mac.cal, p: c.mac.p, c: c.mac.c, f: c.mac.f }; applyServings(); hideFoodSugg(); $('food-desc').blur(); }
+  $('food-desc').value = c.kind === 'yours' ? c.name : c.name + (c.portion ? ' (' + c.portion + ')' : '');
+  $('food-servings').value = 1; state.foodBase = { cal: c.mac.cal, p: c.mac.p, c: c.mac.c, f: c.mac.f }; applyServings();
+  $('food-sugg').hidden = true; $('food-desc').blur(); foodDetailsUi(); }
+$('food-desc').addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); if (!$('food-sugg').hidden && FS.list.length) pickFoodSugg(0); else { $('food-sugg').hidden = true; $('food-desc').blur(); foodDetailsUi(); } } });
+document.addEventListener('click', function(e){
+  var u = e.target.closest('[data-fsunfav]'); if (u) { var id = u.dataset.fsunfav, f = state.foods[id]; if (!f) return; DB.collection('foods').doc(id).delete();
+    showToast(f.name + ' removed from favourites.', function(){ DB.collection('foods').doc(id).set(f); }); setTimeout(function(){ showFoodSugg(true); }, 60); return; }
+  if (e.target.closest('[data-fsown]')) { state.foodBase = null; $('food-sugg').hidden = true; foodDetailsUi(); setTimeout(function(){ $('food-cal').focus(); }, 50); }
+});
 $('food-desc').addEventListener('focus', showFoodSugg);
-$('food-desc').addEventListener('input', showFoodSugg);
-$('food-desc').addEventListener('blur', function(){ setTimeout(hideFoodSugg, 250); });
+$('food-desc').addEventListener('input', function(){ showFoodSugg(); foodDetailsUi(); });
+$('food-desc').addEventListener('blur', function(){ setTimeout(function(){ if (document.activeElement !== $('food-desc')) hideFoodSugg(); }, 250); });
 $('food-desc').addEventListener('keydown', function(e){ if (e.key === 'Escape') hideFoodSugg(); });
 $('food-sugg').addEventListener('pointerdown', function(e){ e.preventDefault(); });
 $('food-sugg').addEventListener('click', function(e){ var b = e.target.closest('[data-fs]'); if (b) pickFoodSugg(+b.dataset.fs); });
 document.addEventListener('click', function(e){ if (!e.target.closest('.fs-wrap')) hideFoodSugg(); });
-function renderQuickAdd(){
-  var el = $('quick-add-chips'), arr = Object.keys(state.foods).map(function(id){ return Object.assign({ id: id }, state.foods[id]); });
-  arr.sort(function(a, b){ return num(b.useCount) - num(a.useCount); });
-  el.innerHTML = arr.length ? '<div class="chip-row">' + arr.slice(0, 12).map(function(f){ return '<button type="button" class="chip" data-quick-food="' + escapeHtml(f.id) + '">' + escapeHtml(f.name) + '</button>'; }).join('') + '</div><p class="hint">Tap to add to ' + friendlyDate(state.foodDate).toLowerCase() + ' (' + MEAL_LABELS[defaultMeal()].toLowerCase() + ').</p>'
-    : '<div class="loading-note" style="text-align:left">Save foods with ☆ and they’ll appear here for one-tap logging.</div>';
-}
-$('quick-add-chips').addEventListener('click', function(e){
-  var b = e.target.closest('[data-quick-food]'); if (!b) return;
-  var f = state.foods[b.dataset.quickFood]; if (!f) return;
-  DB.collection('food').add({ date: state.foodDate, meal: defaultMeal(), description: f.name, calories: num(f.calories), protein: num(f.protein), carbs: num(f.carbs), fat: num(f.fat), loggedAt: new Date().toISOString() })
-    .then(function(r){ DB.collection('foods').doc(b.dataset.quickFood).update({ useCount: num(f.useCount) + 1, lastUsed: new Date().toISOString() });
-      showToast(f.name + ' added.', function(){ DB.collection('food').doc(r.id).delete(); }); });
-});
+function renderQuickAdd(){ /* favourites now live in the Find a food dropdown */ }
 function renderSavedMeals(){
   var el = $('saved-meals-list'), arr = Object.keys(state.meals).map(function(id){ return Object.assign({ id: id }, state.meals[id]); });
   if (!arr.length) { el.innerHTML = '<div class="hint">No saved meals yet.</div>'; return; }
   el.innerHTML = arr.map(function(m){
     var items = m.items || [], cal = items.reduce(function(s, it){ return s + num(it.calories); }, 0), auto = m.auto && m.auto.days && m.auto.days.length, paused = auto && isAway(state.foodDate);
-    return '<div class="saved-meal-row"><div class="name">' + escapeHtml(m.name) + '<div class="sub">' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' · ' + Math.round(cal) + ' kcal' +
+    return '<div class="swipe"><button type="button" class="swipe-del" data-delete-meal="' + escapeHtml(m.id) + '" tabindex="-1">Delete</button><div class="saved-meal-row swipe-row"><div class="name">' + escapeHtml(m.name) + '<div class="sub">' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' · ' + Math.round(cal) + ' kcal' +
       (paused ? ' · <span style="color:var(--accent)">paused while you’re away: tap Log if you had it</span>' : auto ? ' · <span style="color:var(--accent)">logs itself every day</span>' : '') + '</div></div><div class="actions">' +
       '<button type="button" class="btn small' + (auto ? ' primary' : '') + '" data-auto-meal="' + escapeHtml(m.id) + '">' + (auto ? 'Every day ✓' : 'Every day') + '</button>' +
       (auto && !paused ? '' : '<button type="button" class="btn small' + (paused ? ' primary' : '') + '" data-log-meal="' + escapeHtml(m.id) + '">Log</button>') +
       '<button type="button" class="btn small" data-edit-meal="' + escapeHtml(m.id) + '">Edit</button>' +
-      '<button type="button" class="btn danger" data-delete-meal="' + escapeHtml(m.id) + '">×</button></div></div>';
+      '</div></div></div>';
   }).join('');
 }
 $('saved-meals-list').addEventListener('click', function(e){
@@ -882,7 +939,7 @@ function parseFoodList(text){
   return out;
 }
 $('clip-add').addEventListener('click', function(){
-  function openPaste(msg){ showAddTab('quick'); var d = document.querySelector('#add-food-card details.more'); if (d) { d.open = true; $('paste-text').focus(); } showToast(msg); }
+  function openPaste(msg){ showMeals(true); var d = document.querySelector('#add-food-card details.more'); if (d) { d.open = true; $('paste-text').focus(); } showToast(msg); }
   if (!navigator.clipboard || !navigator.clipboard.readText) { openPaste('Paste the list into the box below, then tap Preview.'); return; }
   navigator.clipboard.readText().then(function(text){
     var r = parseFoodList(text);
@@ -938,12 +995,10 @@ function renderExercise(){
       var future = x.date > today, id = escapeHtml(x.id), sets = (x.sets || []).map(function(s){ return escapeHtml(s.exercise) + ' ' + num(s.weightKg) + 'kg × ' + num(s.reps); }).join(' · ');
       var note = x.notes && x.notes !== 'From routine' ? escapeHtml(String(x.notes).replace(/^Milestone \(GPX\): /, 'Milestone · ').replace(/^Milestone: /, 'Milestone · ')) : '';
       var sub = [future ? 'Planned' : '', note, sets].filter(Boolean).join(' · ');
-      return '<div class="exrow' + (future ? ' planned' : '') + '" data-edit-ex="' + id + '"><span class="exic">' + getExerciseIcon(x.type) + '</span>' +
+      return '<div class="swipe"><div class="swipe-acts"><button type="button" class="sa-move" data-move="' + id + '" tabindex="-1">Move</button><button type="button" class="sa-del" data-skip="' + id + '" tabindex="-1">' + (x.virtual ? 'Skip' : 'Delete') + '</button></div><div class="exrow swipe-row' + (future ? ' planned' : '') + '" data-edit-ex="' + id + '"><span class="exic">' + getExerciseIcon(x.type) + '</span>' +
         '<div class="exmain"><div class="exname">' + escapeHtml(x.type) + (future ? '' : '<span class="exok" aria-label="Done">✓</span>') + '</div>' + (sub ? '<div class="exsub">' + sub + '</div>' : '') + '</div>' +
         '<div class="exnums">' + num(x.durationMin) + ' min' + (num(x.caloriesBurned) ? '<small>' + Math.round(x.caloriesBurned) + ' kcal</small>' : '') + '</div>' +
-        '<button type="button" class="exmore" data-exmenu="' + id + '" aria-label="Options for ' + escapeHtml(x.type) + '" aria-expanded="false">⋯</button></div>' +
-        '<div class="exmenu" data-exmenu-for="' + id + '" hidden><button type="button" data-move="' + id + '">Move to another day</button>' +
-        '<button type="button" class="' + (x.virtual ? '' : 'danger') + '" data-skip="' + id + '">' + (x.virtual ? 'Skip this one' : 'Remove') + '</button></div>';
+        '</div></div>';
     }).join('') + '</section>';
   }
   $('exercise-list').innerHTML = html;
@@ -956,6 +1011,7 @@ $('exercise-list').addEventListener('click', function(e){
     document.querySelectorAll('.exmenu').forEach(function(x){ x.hidden = true; }); document.querySelectorAll('.exmore').forEach(function(x){ x.setAttribute('aria-expanded', 'false'); });
     if (m && open) { m.hidden = false; mb.setAttribute('aria-expanded', 'true'); } return; }
   if (e.target.closest('button')) return;
+  var sw = e.target.closest('.swipe'); if (sw && sw.dataset.justSwiped) return;
   var row = e.target.closest('[data-edit-ex]'); if (row) startEditExercise(row.dataset.editEx);
 });
 function oneRM(w, r){ return w * (1 + r / 30); }
@@ -1440,17 +1496,17 @@ var awayCard = document.createElement('div'); awayCard.className = 'card'; awayC
 $('view-goals').insertBefore(awayCard, $('account-card'));
 function renderPacksHtml(){
   var ids = Object.keys(state.foodpacks || {}), t = todayStr();
-  return '<h3 style="margin:22px 0 4px">Trip foods</h3><p class="subhead">Local foods and hotel breakfasts with typical calories and macros. They show in Food › Manual suggestions (tagged) around your trip dates. Ask the coach, e.g. “Add Polish foods for my trip 12–19 Dec”.</p>' +
+  return '<h3 style="margin:22px 0 4px">Trip foods</h3><p class="subhead">Local foods and hotel breakfasts with typical calories and macros. They show when you search in Add food (tagged) around your trip dates. Ask the coach, e.g. “Add Polish foods for my trip 12–19 Dec”.</p>' +
     (ids.length ? ids.map(function(id){ var p = state.foodpacks[id], when = p.from || p.to ? shortDate(p.from || p.to) + ' – ' + shortDate(p.to || p.from) : 'No dates: always shown';
       var st = packActive(p, t) ? ' · showing now' : (p.from && p.from > t ? ' · shows from ' + shortDate(addDays(p.from, -1)) : ' · trip over');
-      return '<div class="acct-row"><div>' + escapeHtml(p.name || 'Trip') + ' · ' + (p.items || []).length + ' foods<small>' + when + st + '</small></div><button type="button" class="btn danger" data-del-pack="' + escapeHtml(id) + '">Remove</button></div>'; }).join('')
+      return '<div class="swipe"><button type="button" class="swipe-del" data-del-pack="' + escapeHtml(id) + '" tabindex="-1">Delete</button><div class="acct-row swipe-row"><div>' + escapeHtml(p.name || 'Trip') + ' · ' + (p.items || []).length + ' foods<small>' + when + st + '</small></div></div></div>'; }).join('')
      : '<div class="loading-note" style="text-align:left">No trip foods yet.</div>');
 }
 function renderAway(){
   var list = Object.keys(state.away).map(function(id){ return Object.assign({ id: id }, state.away[id]); }).sort(function(a, b){ return a.from < b.from ? -1 : 1; })
     .filter(function(a){ return a.to >= addDays(todayStr(), -30); });
   awayCard.innerHTML = '<h2>Away &amp; holidays</h2><p class="subhead">Pauses your automatic meals and routine sessions for these dates.</p>' +
-    (list.length ? list.map(function(a){ return '<div class="acct-row"><div>' + escapeHtml(a.label || 'Away') + '<small>' + shortDate(a.from) + ' – ' + shortDate(a.to) + '</small></div><button type="button" class="btn danger" data-del-away="' + escapeHtml(a.id) + '">Remove</button></div>'; }).join('') : '') +
+    (list.length ? list.map(function(a){ return '<div class="swipe"><button type="button" class="swipe-del" data-del-away="' + escapeHtml(a.id) + '" tabindex="-1">Delete</button><div class="acct-row swipe-row"><div>' + escapeHtml(a.label || 'Away') + '<small>' + shortDate(a.from) + ' – ' + shortDate(a.to) + '</small></div></div></div>'; }).join('') : '') +
     '<div class="row2 field" style="margin-top:10px"><div><label for="away-from">From</label><input type="date" id="away-from" value="' + todayStr() + '"></div><div><label for="away-to">To</label><input type="date" id="away-to" value="' + addDays(todayStr(), 6) + '"></div></div>' +
     '<div class="field"><label for="away-label">Label</label><input type="text" id="away-label" placeholder="e.g. Holiday in Spain"></div><button type="button" class="btn block" id="away-add">Add away dates</button>' + renderPacksHtml();
 }
@@ -1603,7 +1659,7 @@ function applyCoachAction(a){
   if (a.type === 'add_food_pack') { if (!a.name || !(a.items || []).length) return false;
     var pid = slugify(a.name + (a.from ? '-' + a.from : ''));
     DB.collection('foodpacks').doc(pid).set({ name: a.name, from: a.from || '', to: a.to || '', items: a.items, addedAt: new Date().toISOString() }).then(function(){
-      showToast(a.items.length + ' ' + a.name + ' foods added. Find them in Food › Manual.', function(){ DB.collection('foodpacks').doc(pid).delete(); }); }); return true; }
+      showToast(a.items.length + ' ' + a.name + ' foods added. Search for them in Add food.', function(){ DB.collection('foodpacks').doc(pid).delete(); }); }); return true; }
   if (a.type === 'add_away') { if (!a.from || !a.to || a.from > a.to) return false;
     DB.collection('away').add({ from: a.from, to: a.to, label: a.label || 'Away' }).then(function(r){
       showToast('Away ' + shortDate(a.from) + ' – ' + shortDate(a.to) + ' added. Sessions and automatic meals are paused.', function(){ DB.collection('away').doc(r.id).delete(); }); }); return true; }

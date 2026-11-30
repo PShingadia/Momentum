@@ -1,0 +1,91 @@
+/* Everyday foods with typical UK portions: [name, portion, kcal, protein g, carbs g, fat g].
+   Values are standard reference figures (UK CoFID / USDA), rounded. Branded products come from Open Food Facts instead. */
+window.COMMON_FOODS = [
+// fruit
+['Banana, medium','118g',105,1,27,0],['Banana, large','136g',121,1,31,0],['Apple, medium','182g',95,0,25,0],['Pear, medium','178g',101,1,27,0],
+['Orange, medium','131g',62,1,15,0],['Satsuma / clementine','74g',35,1,9,0],['Grapes','1 cup, 150g',104,1,27,0],['Grapes, small handful','80g',55,1,14,0],
+['Strawberries','1 cup, 150g',48,1,12,0],['Blueberries','1 cup, 148g',84,1,21,0],['Raspberries','1 cup, 123g',64,1,15,1],['Mixed berries, frozen','100g',50,1,11,0],
+['Pineapple chunks','1 cup, 165g',82,1,22,0],['Mango, fresh','1 cup, 165g',99,1,25,1],['Melon','1 slice, 150g',51,1,12,0],['Watermelon','1 slice, 280g',85,2,21,0],
+['Kiwi fruit','75g',46,1,11,0],['Peach / nectarine','150g',60,1,15,0],['Plum','66g',30,0,8,0],['Cherries','1 cup, 138g',87,1,22,0],
+['Raisins','30g',90,1,24,0],['Dates, medjool','1 date, 24g',66,0,18,0],['Dried apricots','30g',72,1,19,0],['Avocado, half','75g',120,1,6,11],
+// veg
+['Broccoli, boiled','80g',27,2,4,0],['Carrots, boiled','80g',26,1,6,0],['Peas, frozen, boiled','80g',62,5,9,1],['Green beans, boiled','80g',25,1,5,0],
+['Sweetcorn','80g',70,2,14,1],['Spinach, raw','1 handful, 30g',7,1,1,0],['Mixed salad leaves','1 bowl, 50g',9,1,1,0],['Tomato, medium','123g',22,1,5,0],
+['Cherry tomatoes','5, 85g',15,1,3,0],['Cucumber','1/4, 75g',11,0,3,0],['Peppers, raw','1/2 pepper, 80g',21,1,5,0],['Onion, fried','50g',82,1,7,6],
+['Mushrooms, fried','80g',70,2,1,7],['Cauliflower, boiled','80g',22,2,3,0],['Brussels sprouts, boiled','80g',28,2,5,0],['Courgette, cooked','80g',14,1,2,0],
+['Mixed veg, frozen, boiled','80g',50,3,8,1],['Side salad','1 bowl',20,1,3,0],['Coleslaw','2 tbsp, 50g',97,1,5,8],['Baked beans','1/2 can, 207g',161,10,26,1],
+// potatoes, rice, pasta, grains
+['Boiled potatoes','200g',150,4,34,0],['New potatoes, boiled','175g',131,3,30,0],['Mashed potato','200g',208,4,30,8],['Jacket potato, medium','180g',175,5,39,0],
+['Roast potatoes','200g',298,6,46,10],['Chips, oven','150g',245,5,38,8],['Chips, chip shop','250g',595,8,77,28],['Sweet potato, baked','150g',135,2,31,0],
+['White rice, cooked','150g',195,4,43,0],['Basmati rice, cooked','150g',195,4,43,0],['Brown rice, cooked','150g',185,4,38,2],['Egg fried rice','200g',350,8,56,11],
+['Microwave rice pouch','125g',200,4,40,2],['Pasta, cooked','200g',316,12,62,2],['Spaghetti, cooked','200g',316,12,62,2],['Wholewheat pasta, cooked','200g',300,13,58,2],
+['Noodles, egg, cooked','200g',276,9,51,4],['Couscous, cooked','150g',168,6,35,0],['Quinoa, cooked','150g',180,7,32,3],['Porridge oats, dry','40g',150,5,24,3],
+['Porridge made with semi-skimmed milk','40g oats + 250ml milk',275,14,36,8],['Overnight oats','1 pot, 250g',330,14,46,9],
+// bread & bakery
+['White bread','1 slice, 36g',85,3,16,1],['Wholemeal bread','1 slice, 36g',82,4,15,1],['Seeded bread','1 slice, 44g',115,5,17,3],['Toast with butter','1 slice',120,3,16,5],
+['Bagel, plain','85g',230,9,45,1],['Crumpet','55g',97,3,20,0],['English muffin','60g',135,6,25,1],['Croissant','60g',245,5,26,13],
+['Pain au chocolat','60g',250,5,27,14],['Wrap / tortilla','62g',185,5,31,4],['Pitta bread','60g',160,6,32,1],['Naan bread','1 large, 160g',460,13,79,10],
+['Bread roll, white','60g',155,5,29,2],['Scone, plain','70g',255,5,37,10],['Hot cross bun','70g',190,5,34,4],['Teacake','60g',180,5,34,3],
+['Crackers / crispbread','2, 20g',75,2,13,1],['Rice cakes','2, 16g',62,1,13,0],
+// breakfast
+['Cornflakes with semi-skimmed milk','30g + 125ml',165,7,30,2],['Weetabix, 2 with semi-skimmed milk','2 biscuits + 150ml',205,10,32,4],['Granola','45g',205,5,28,8],
+['Bran flakes','30g',105,3,20,1],['Muesli','45g',165,5,29,3],['Shredded wheat','2 biscuits, 45g',160,5,31,1],
+['Egg, boiled or poached','1 large, 58g',78,7,1,5],['Eggs, scrambled with butter','2 eggs',200,13,1,16],['Fried egg','1 egg',90,7,0,7],['Omelette, 2 egg plain','',190,13,1,15],
+['Bacon, grilled','1 rasher, 25g',72,6,0,5],['Back bacon, 2 rashers','50g',145,12,0,11],['Pork sausage, grilled','1 sausage, 57g',160,8,5,12],['Black pudding','1 slice, 30g',75,3,5,5],
+['Hash brown','1, 50g',95,1,11,5],['Full English breakfast','typical plate',800,40,45,50],['Bacon roll','1',350,18,30,17],['Sausage roll (pastry)','1 large, 120g',420,10,30,29],
+['Pancakes, 2 small','76g',170,5,25,5],['Waffle','1, 75g',220,6,25,11],
+// dairy
+['Semi-skimmed milk','200ml',94,7,10,3],['Skimmed milk','200ml',70,7,10,0],['Whole milk','200ml',130,7,9,7],['Oat milk','200ml',90,1,13,3],
+['Milk in tea or coffee','splash, 30ml',14,1,1,1],['Greek yogurt, full fat','150g',198,9,6,15],['Greek yogurt, 0% fat','150g',87,15,5,0],['Natural yogurt','150g',95,7,11,3],
+['Fruit yogurt','125g',120,5,18,3],['Skyr','150g',95,16,6,0],['Cottage cheese','100g',100,11,3,4],['Cheddar cheese','30g',125,8,0,10],
+['Mozzarella','30g',75,5,0,6],['Feta','30g',80,5,0,6],['Halloumi','50g',160,11,1,12],['Parmesan, grated','10g',40,4,0,3],
+['Cream cheese','30g',75,2,1,7],['Butter','10g',74,0,0,8],['Spread, low fat','10g',35,0,0,4],['Double cream','30ml',140,1,1,15],
+['Ice cream, vanilla','2 scoops, 100g',200,4,24,10],
+// meat, fish, protein
+['Chicken breast, grilled','150g',240,45,0,5],['Chicken breast, 1 fillet','130g',162,34,0,4],['Chicken thigh, roasted, skin on','1 thigh, 85g',200,22,0,12],
+['Roast chicken, mixed meat','100g',180,27,0,8],['Turkey breast, roast','100g',150,29,0,3],['Beef mince, 5% fat, cooked','125g',220,32,0,10],
+['Beef mince, 20% fat, cooked','125g',330,30,0,23],['Steak, sirloin, grilled','200g',400,58,0,18],['Roast beef','100g',190,29,0,8],
+['Pork chop, grilled','150g',300,40,0,15],['Roast pork','100g',210,29,0,10],['Lamb chop, grilled','100g',280,25,0,20],['Ham','2 slices, 30g',33,6,0,1],
+['Salmon fillet, baked','140g',290,30,0,19],['Cod fillet, baked','150g',150,33,0,2],['Tuna, tinned in water','1 can drained, 112g',120,28,0,1],
+['Prawns, cooked','100g',70,15,0,1],['Fish fingers','3 fingers, 84g',190,11,16,9],['Fish and chips, chip shop','typical portion',1000,40,100,50],
+['Smoked salmon','50g',90,12,0,5],['Mackerel, smoked','100g',300,19,0,25],['Tofu, firm','100g',120,13,2,7],['Quorn mince','75g',80,11,3,2],
+['Chickpeas, tinned, drained','120g',140,8,20,3],['Lentils, cooked','100g',115,9,20,0],['Kidney beans, tinned','120g',120,8,20,1],
+['Hummus','2 tbsp, 50g',150,4,6,12],['Falafel','3, 60g',180,6,18,10],
+// meals & takeaways
+['Spaghetti bolognese','1 plate, 400g',560,30,70,17],['Lasagne','1 portion, 350g',530,30,35,28],['Chilli con carne with rice','1 plate',600,32,75,18],
+['Chicken curry with rice','1 plate',750,40,90,25],['Chicken tikka masala','300g',540,36,15,36],['Chicken korma','300g',600,36,15,42],['Chicken kadai / jalfrezi','300g',420,34,14,26],
+['Lamb rogan josh','300g',480,30,12,34],['Dal / lentil curry','250g',260,13,32,8],['Onion bhaji','1, 50g',140,3,12,9],['Samosa, vegetable','1, 70g',190,3,22,10],
+['Pilau rice','200g',350,6,64,8],['Poppadom','1',65,2,6,4],['Pizza, margherita','1/2 of 12 inch',550,24,70,20],['Pizza slice, pepperoni','1 slice, 110g',300,12,32,14],
+['Burger in bun','1 quarter pounder',520,28,40,28],['Cheeseburger, fast food','1',300,15,32,12],['Fried chicken','1 piece',290,20,10,19],
+['Chicken nuggets','6',270,14,16,17],['Kebab, doner with pitta','1',900,40,70,50],['Chicken shish kebab with pitta','1',550,45,55,15],
+['Stir fry, chicken & veg','1 plate, 350g',380,30,25,16],['Sweet and sour chicken','300g',540,20,70,20],['Shepherd\'s pie','1 portion, 400g',480,25,40,24],
+['Cottage pie','1 portion, 400g',480,26,40,23],['Roast dinner, chicken','1 plate',700,45,60,28],['Sunday roast, beef','1 plate',800,45,65,35],
+['Beef stew','1 bowl, 350g',350,28,25,14],['Chicken pie','1 individual, 200g',520,18,40,32],['Cornish pasty','1, 227g',600,14,54,37],
+['Jacket potato with beans and cheese','1',480,22,72,12],['Omelette with cheese and ham','3 egg',420,32,2,31],['Risotto','1 bowl, 350g',450,14,65,14],
+['Macaroni cheese','1 portion, 300g',480,20,45,24],['Paella','1 plate, 350g',520,28,60,18],['Sushi, salmon nigiri','6 pieces',320,16,50,6],
+// sandwiches & snacks
+['Chicken salad sandwich','1',350,25,38,10],['Ham and cheese sandwich','1',400,22,36,18],['Tuna mayo sandwich','1',420,22,38,20],
+['BLT sandwich','1',420,18,38,21],['Egg mayo sandwich','1',380,15,36,19],['Cheese toastie','1',450,18,36,26],['Meal deal crisps','1 bag, 25g',130,2,13,8],
+['Soup, tomato','1 bowl, 300g',150,3,20,6],['Soup, chicken','1 bowl, 300g',180,9,18,8],['Soup, vegetable','1 bowl, 300g',140,4,22,3],
+['Crisps, ready salted','1 bag, 25g',133,2,13,8],['Popcorn, salted','25g',125,2,14,7],['Peanuts, dry roasted','30g',176,8,4,15],['Almonds','30g',174,6,2,15],
+['Cashews','30g',173,6,7,14],['Mixed nuts','30g',180,6,4,16],['Peanut butter','1 tbsp, 16g',95,4,2,8],['Protein bar','1 bar, 60g',210,20,20,7],
+['Cereal bar','1 bar, 30g',120,2,20,4],['Flapjack','1, 75g',340,4,45,16],['Rice pudding','1 pot, 150g',150,5,25,3],
+// sweets & cakes
+['Milk chocolate','1 bar, 45g',240,3,26,14],['Dark chocolate 70%','2 squares, 20g',120,2,7,9],['KitKat, 4 finger','41.5g',213,3,26,11],['Digestive biscuit','1, 15g',71,1,10,3],
+['Chocolate digestive','1, 17g',84,1,11,4],['Rich tea biscuit','1, 8g',38,1,6,1],['Custard cream','1, 12g',58,1,8,3],['Jaffa cake','1, 12g',46,1,9,1],
+['Doughnut, jam','1, 75g',250,4,36,10],['Muffin, chocolate','1, 110g',450,6,55,23],['Victoria sponge','1 slice, 70g',290,3,40,13],['Brownie','1, 60g',260,3,32,14],
+['Cheesecake','1 slice, 100g',330,6,28,22],['Apple crumble with custard','1 portion',380,4,58,15],['Sticky toffee pudding','1 portion, 120g',420,4,62,18],
+['Mince pie','1, 55g',220,2,32,9],['Christmas pudding','1 portion, 100g',330,3,56,10],['Custard','125g',125,4,19,4],['Sweets, jelly','25g',85,1,20,0],
+['Haribo Starmix','25g',86,2,19,0],['Honey','1 tsp, 7g',21,0,6,0],['Sugar','1 tsp, 4g',16,0,4,0],['Jam','1 tsp, 15g',39,0,10,0],
+// drinks
+['Orange juice','200ml',88,1,20,0],['Apple juice','200ml',92,0,22,0],['Smoothie','250ml',130,1,30,0],['Cola','330ml can',139,0,35,0],
+['Diet / zero cola','330ml can',1,0,0,0],['Latte, semi-skimmed','regular, 350ml',140,9,14,5],['Cappuccino, semi-skimmed','regular, 350ml',100,6,9,4],
+['Flat white','220ml',95,6,8,4],['Americano','350ml',10,0,1,0],['Tea with milk','1 mug',20,1,2,1],['Hot chocolate','1 mug',200,7,28,6],
+['Protein shake, whey with water','30g scoop',115,24,3,1],['Protein shake, whey with milk','30g + 250ml semi-skimmed',235,32,15,5],
+['Beer / lager','1 pint',215,2,18,0],['Ale / bitter','1 pint',190,2,17,0],['Cider','1 pint',215,0,22,0],['Wine, red','175ml glass',125,0,4,0],
+['Wine, white','175ml glass',130,0,4,0],['Prosecco','125ml glass',90,0,2,0],['Gin and slimline tonic','single',60,0,0,0],['Spirit with full-sugar mixer','single',130,0,18,0],
+['Vodka (Poland: wódka)','25ml',55,0,0,0],
+// cooking extras
+['Olive oil','1 tbsp, 14ml',124,0,0,14],['Mayonnaise','1 tbsp, 15g',100,0,0,11],['Ketchup','1 tbsp, 17g',20,0,5,0],['Gravy','50ml',15,0,2,1],
+['Salad dressing, vinaigrette','1 tbsp',70,0,1,7],['Pesto','1 tbsp, 15g',70,1,1,7]
+];

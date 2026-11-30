@@ -39,6 +39,25 @@ function search(q){
   }).catch(function(){ box.innerHTML = '<div class="hint">Search didn’t respond. Try again in a moment.</div>'; });
 }
 
+// products for the Find a food dropdown: one serving if the pack gives one, otherwise 100g
+var cache = {};
+function searchProducts(q){
+  q = String(q || '').trim().toLowerCase();
+  if (cache[q]) return Promise.resolve(cache[q]);
+  if (navigator.onLine === false) return Promise.reject(new Error('offline'));
+  var url = OFF + '/cgi/search.pl?search_terms=' + encodeURIComponent(q) + '&search_simple=1&action=process&json=1&page_size=24&sort_by=unique_scans_n' +
+    '&tagtype_0=countries&tag_contains_0=contains&tag_0=united-kingdom&fields=' + FIELDS;
+  return getJSON(url, 15000).then(function(j){
+    var out = (j.products || []).filter(function(p){ return nameOf(p) !== 'Unnamed product' && per100(p).kcal > 0; }).slice(0, 8).map(function(p){
+      var v = per100(p), sq = num(p.serving_quantity), k = sq ? sq / 100 : 1, brand = brandOf(p), name = nameOf(p);
+      var portion = sq ? (p.serving_size || sq + 'g') : '100g';
+      return { name: (brand && name.toLowerCase().indexOf(brand.toLowerCase()) < 0 ? brand + ' ' : '') + name, portion: portion, code: p.code || '',
+        mac: { cal: Math.round(v.kcal * k), p: Math.round(v.p * k), c: Math.round(v.c * k), f: Math.round(v.f * k) } };
+    });
+    cache[q] = out; return out;
+  });
+}
+
 // ---------- product sheet ----------
 function openProduct(p){
   current = p;
@@ -141,8 +160,6 @@ function decodePhoto(file){
 window.FoodSearch = {
   init: function(o){
     opts = o;
-    $('off-search-form').addEventListener('submit', function(e){ e.preventDefault(); var q = $('off-q').value.trim(); if (q.length >= 2) { $('off-q').blur(); search(q); } });
-    $('off-results').addEventListener('click', function(e){ var r = e.target.closest('[data-res]'); if (r) openProduct(results[+r.dataset.res]); });
     $('scan-btn').addEventListener('click', openScan);
     $('ps-amount').addEventListener('input', calc);
     $('ps-unit').addEventListener('change', function(){ $('ps-amount').value = this.value === 'serving' ? 1 : (num(current.serving_quantity) || 100); calc(); });
@@ -155,6 +172,6 @@ window.FoodSearch = {
     });
     document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'hidden' && scanning) closeScan(); });
   },
-  openProduct: openProduct, lookup: lookup
+  openProduct: openProduct, lookup: lookup, searchProducts: searchProducts
 };
 })();

@@ -40,25 +40,39 @@
   <div id="view-food" class="view">
     <div class="card" id="add-food-card">
       <div class="card-head"><h2>Add food</h2><span class="hint" style="margin:0" id="add-to-label"></span></div>
-      <div class="btn-row" style="margin:0 0 12px"><button type="button" class="btn" id="clip-add" style="flex:1">📋 Paste a list</button><button type="button" class="btn" data-coach-photo style="flex:1">📷 From a photo</button></div>
-      <div class="add-tabs" role="tablist">
-        <button type="button" class="on" data-addtab="search">Search</button>
-        <button type="button" data-addtab="quick">Favourites</button>
-        <button type="button" data-addtab="manual">Manual</button>
+      <form id="food-form" autocomplete="off">
+        <div class="find-row fs-wrap">
+          <div class="find-in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input type="text" id="food-desc" placeholder="Find a food, e.g. banana" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-controls="food-sugg" aria-autocomplete="list" aria-label="Find a food"></div>
+          <button type="button" class="btn icon" id="scan-btn" aria-label="Scan a barcode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 8v8M10 8v8M13 8v8M16 8v8"/></svg></button>
+          <div class="fsugg" id="food-sugg" role="listbox" hidden></div>
+        </div>
+        <div id="food-details" hidden>
+          <div class="row2 field">
+            <div><label for="food-meal">Meal</label>
+              <select id="food-meal"><option value="breakfast">Breakfast</option><option value="preworkout">Pre-workout</option><option value="postworkout">Post-workout</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="snack">Snack</option></select></div>
+            <div><label for="food-date">Day</label><input type="date" id="food-date" required></div>
+          </div>
+          <div class="row2 field">
+            <div><label for="food-servings">Servings</label><input type="number" id="food-servings" min="0" step="0.25" value="1" inputmode="decimal"></div>
+            <div><label for="food-cal">Calories</label><input type="number" id="food-cal" min="0" step="1" inputmode="numeric" required></div>
+          </div>
+          <div class="row3 field">
+            <div><label for="food-protein">Protein (g)</label><input type="number" id="food-protein" min="0" step="1" inputmode="numeric"></div>
+            <div><label for="food-carbs">Carbs (g)</label><input type="number" id="food-carbs" min="0" step="1" inputmode="numeric"></div>
+            <div><label for="food-fat">Fat (g)</label><input type="number" id="food-fat" min="0" step="1" inputmode="numeric"></div>
+          </div>
+          <div class="edit-note" id="food-edit-note" hidden><span>Editing entry</span><span><button type="button" id="food-edit-del" style="color:#ff8fb1;margin-right:14px">Delete</button><button type="button" id="food-edit-cancel">Cancel</button></span></div>
+          <div class="add-row"><button type="button" class="btn fav-tog" id="food-save-star" aria-pressed="false" aria-label="Save to favourites">☆</button><button type="submit" class="btn primary" id="food-submit">Add</button></div>
+          <button type="button" class="linkish" id="food-clear">Clear</button>
+        </div>
+      </form>
+      <div class="add-more">
+        <button type="button" class="btn small" id="clip-add">📋 Paste a list</button>
+        <button type="button" class="btn small" data-coach-photo>📷 From a photo</button>
+        <button type="button" class="btn small" id="meals-toggle" aria-expanded="false">🍽 Saved meals</button>
       </div>
-
-      <div data-addpanel="search">
-        <form class="search-row" id="off-search-form">
-          <input type="search" id="off-q" placeholder="Search foods or brands" autocomplete="off" enterkeyhint="search" aria-label="Search foods">
-          <button type="button" class="btn icon" id="scan-btn" aria-label="Scan a barcode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>Scan</button>
-        </form>
-        <div class="results" id="off-results"></div>
-        <p class="hint">Food data from Open Food Facts, a free community database. Check the numbers against the pack when it matters.</p>
-      </div>
-
-      <div data-addpanel="quick" hidden>
-        <div id="quick-add-chips"></div>
-        <h2 style="margin-top:18px">Saved meals</h2>
+      <div id="more-meals" hidden>
         <div id="saved-meals-list"></div>
         <button type="button" class="btn small" id="meal-builder-toggle" style="margin-top:8px">+ New meal</button>
         <form id="meal-builder-form" hidden style="margin-top:10px">
@@ -67,38 +81,14 @@
           <button type="button" class="btn small" id="meal-add-row">+ Add item</button>
           <button type="submit" class="btn primary block" style="margin-top:10px">Save meal</button>
         </form>
-        <details class="more"><summary>Paste a list of foods</summary>
+        <details class="more"><summary>Type or paste a list of foods</summary>
           <div class="field" style="margin-top:8px"><label for="paste-text">One per line: meal | description | kcal | P | C | F</label>
             <textarea id="paste-text" rows="4" placeholder="breakfast | Oats &amp; whey | 380 | 30 | 45 | 6"></textarea></div>
           <button type="button" class="btn" id="paste-preview-btn">Preview</button>
           <div id="paste-preview"></div>
         </details>
       </div>
-
-      <div data-addpanel="manual" hidden>
-        <form id="food-form">
-          <div class="row2 field">
-            <div><label for="food-date">Date</label><input type="date" id="food-date" required></div>
-            <div><label for="food-meal">Meal</label>
-              <select id="food-meal"><option value="breakfast">Breakfast</option><option value="preworkout">Pre-workout</option><option value="postworkout">Post-workout</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="snack">Snack</option></select></div>
-          </div>
-          <div class="field fs-wrap"><label for="food-desc">Description</label>
-            <input type="text" id="food-desc" placeholder="Type, or pick a usual food" required autocomplete="off" autocorrect="off" spellcheck="false" aria-controls="food-sugg" aria-autocomplete="list">
-            <div class="fsugg" id="food-sugg" role="listbox" hidden></div></div>
-          <div class="row2 field">
-            <div><label for="food-cal">Calories</label><input type="number" id="food-cal" min="0" step="1" inputmode="numeric" required></div>
-            <div><label for="food-servings">Servings</label><input type="number" id="food-servings" min="0" step="0.25" value="1" inputmode="decimal"></div>
-          </div>
-          <div class="row3 field">
-            <div><label for="food-protein">Protein (g)</label><input type="number" id="food-protein" min="0" step="1" inputmode="numeric"></div>
-            <div><label for="food-carbs">Carbs (g)</label><input type="number" id="food-carbs" min="0" step="1" inputmode="numeric"></div>
-            <div><label for="food-fat">Fat (g)</label><input type="number" id="food-fat" min="0" step="1" inputmode="numeric"></div>
-          </div>
-          <div class="edit-note" id="food-edit-note" hidden><span>Editing entry</span><button type="button" id="food-edit-cancel">Cancel</button></div>
-          <button type="submit" class="btn primary block">Add entry</button>
-          <button type="button" class="btn block" id="food-save-star" style="margin-top:8px">&#9734; Save to favourites</button>
-        </form>
-      </div>
+      <p class="hint" style="margin:12px 0 0">Branded products come from Open Food Facts, a free community database. Check the pack when it matters.</p>
     </div>
     <div class="card">
       <div class="daynav">
@@ -345,6 +335,7 @@
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="db.js"></script>
+<script src="commonfoods.js"></script>
 <script src="foodsearch.js"></script>
 <script src="app.js"></script>
 <script>
