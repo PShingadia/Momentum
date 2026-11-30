@@ -667,6 +667,7 @@ function renderFood(){
     html += '</div>';
   });
   el.innerHTML = html + '<p class="hint">Tap an item to edit it. “Auto” items come from a saved meal set to every day.</p>';
+  try { renderSavedMeals(); } catch (e) {}
 }
 function copyEntriesToToday(entries){
   var now = new Date().toISOString();
@@ -804,11 +805,11 @@ function renderSavedMeals(){
   var el = $('saved-meals-list'), arr = Object.keys(state.meals).map(function(id){ return Object.assign({ id: id }, state.meals[id]); });
   if (!arr.length) { el.innerHTML = '<div class="hint">No saved meals yet.</div>'; return; }
   el.innerHTML = arr.map(function(m){
-    var items = m.items || [], cal = items.reduce(function(s, it){ return s + num(it.calories); }, 0), auto = m.auto && m.auto.days && m.auto.days.length;
+    var items = m.items || [], cal = items.reduce(function(s, it){ return s + num(it.calories); }, 0), auto = m.auto && m.auto.days && m.auto.days.length, paused = auto && isAway(state.foodDate);
     return '<div class="saved-meal-row"><div class="name">' + escapeHtml(m.name) + '<div class="sub">' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' · ' + Math.round(cal) + ' kcal' +
-      (auto ? ' · <span style="color:var(--accent)">logs itself every day</span>' : '') + '</div></div><div class="actions">' +
+      (paused ? ' · <span style="color:var(--accent)">paused while you’re away: tap Log if you had it</span>' : auto ? ' · <span style="color:var(--accent)">logs itself every day</span>' : '') + '</div></div><div class="actions">' +
       '<button type="button" class="btn small' + (auto ? ' primary' : '') + '" data-auto-meal="' + escapeHtml(m.id) + '">' + (auto ? 'Every day ✓' : 'Every day') + '</button>' +
-      (auto ? '' : '<button type="button" class="btn small" data-log-meal="' + escapeHtml(m.id) + '">Log</button>') +
+      (auto && !paused ? '' : '<button type="button" class="btn small' + (paused ? ' primary' : '') + '" data-log-meal="' + escapeHtml(m.id) + '">Log</button>') +
       '<button type="button" class="btn small" data-edit-meal="' + escapeHtml(m.id) + '">Edit</button>' +
       '<button type="button" class="btn danger" data-delete-meal="' + escapeHtml(m.id) + '">×</button></div></div>';
   }).join('');
@@ -817,7 +818,7 @@ $('saved-meals-list').addEventListener('click', function(e){
   var lb = e.target.closest('[data-log-meal]');
   if (lb) { var m = state.meals[lb.dataset.logMeal]; if (!m) return; var now = new Date().toISOString();
     (m.items || []).forEach(function(it){ DB.collection('food').add({ date: state.foodDate, meal: it.meal || 'breakfast', description: it.description, calories: num(it.calories), protein: num(it.protein), carbs: num(it.carbs), fat: num(it.fat), loggedAt: now }); });
-    showToast(m.name + ' logged.'); return; }
+    showToast(m.name + ' logged for ' + (state.foodDate === todayStr() ? 'today' : friendlyDate(state.foodDate)) + '.'); return; }
   var eb = e.target.closest('[data-edit-meal]');
   if (eb) { var em = state.meals[eb.dataset.editMeal]; if (!em) return;
     state.editingMealId = eb.dataset.editMeal;
