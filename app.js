@@ -160,6 +160,60 @@ function dayTargetsFor(d){
   return { cal: (rest ? Math.max(0, num(g.targetCalories) - 200) : num(g.targetCalories)) + extra, p: num(g.targetProtein),
     c: (rest ? Math.max(0, num(g.targetCarbs) - 50) : num(g.targetCarbs)) + Math.round(extra / 4), f: num(g.targetFat), rest: rest, burned: burned, extra: extra };
 }
+function readingsLogHtml(){
+  var ds = Object.keys(state.weighins).filter(function(d){ var w = state.weighins[d]; return w && !w.deleted && (num(w.weightKg) || num(w.bodyFatPct) || num(w.restingHr) || num(w.waistCm)); }).sort().reverse();
+  if (!ds.length) return '';
+  var lim = state.readingsAll ? ds.length : 14, f = function(v, dp){ return num(v) ? (+num(v)).toFixed(dp) : '<span class="muted">–</span>'; };
+  return '<div class="card"><h2>All readings</h2><div class="subhead" style="margin:-6px 0 10px">Every weigh-in you’ve logged, newest first. Tap a row to edit it.</div><div class="rl-wrap"><table class="rl"><thead><tr><th>Date</th><th>Weight</th><th>Fat %</th><th>Visc.</th><th>Muscle %</th><th>RHR</th><th>Waist</th></tr></thead><tbody>' +
+    ds.slice(0, lim).map(function(d){ var w = state.weighins[d];
+      return '<tr data-rl="' + d + '"><td>' + parseDateStr(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + '</td><td>' + (num(w.weightKg) ? wDisp(num(w.weightKg)).toFixed(1) : '<span class="muted">–</span>') + '</td><td>' + f(w.bodyFatPct, 1) + '</td><td>' + f(w.visceralFat, 0) + '</td><td>' + f(w.skeletalMusclePct, 1) + '</td><td>' + f(w.restingHr, 0) + '</td><td>' + (num(w.waistCm) ? zDisp(num(w.waistCm)).toFixed(1) : '<span class="muted">–</span>') + '</td></tr>'; }).join('') +
+    '</tbody></table></div>' + (ds.length > lim ? '<button type="button" class="btn small" data-rl-all style="margin-top:10px">Show all ' + ds.length + '</button>' : '') + '</div>';
+}
+document.addEventListener('click', function(e){
+  if (e.target.closest('[data-rl-all]')) { state.readingsAll = true; renderProgress(); return; }
+  var r = e.target.closest('tr[data-rl]'); if (r) { $('pw-date').value = r.dataset.rl; prefillWeighin(); $('pw-form').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  var p = e.target.closest('[data-wkp]'); if (p) { try { localStorage.setItem('momentum-wk-period', p.dataset.wkp); } catch(_){} renderToday(); }
+});
+function periodSoFarHtml(today){
+  var per = 'week'; try { per = localStorage.getItem('momentum-wk-period') || 'week'; } catch(e){}
+  var td = parseDateStr(today), y = td.getFullYear(), m = td.getMonth(), start, end, fmt = function(n){ return Math.round(n).toLocaleString('en-GB'); };
+  if (per === 'month') { start = today.slice(0, 8) + '01'; end = addDays(m === 11 ? (y + 1) + '-01-01' : y + '-' + String(m + 2).padStart(2, '0') + '-01', -1); }
+  else if (per === 'year') { start = y + '-01-01'; end = y + '-12-31'; }
+  else { per = 'week'; start = startOfWeek(today); end = addDays(start, 6); }
+  var groups = [], gi = {}, eat = 0, tgt = 0, run = 0, prot = 0, logged = 0, first = null;
+  for (var d = start; d <= today; d = addDays(d, 1)) {
+    var key, label, dt = parseDateStr(d);
+    if (per === 'week') { key = d; label = dt.toLocaleDateString('en-GB', { weekday: 'short' }); }
+    else if (per === 'month') { var wk = startOfWeek(d); key = wk; label = 'w/c ' + parseDateStr(wk < start ? start : wk).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
+    else { key = d.slice(0, 7); label = dt.toLocaleDateString('en-GB', { month: 'short' }); }
+    if (!gi[key]) { gi[key] = { label: label, eat: 0, tg: 0, n: 0, today: false }; groups.push(gi[key]); }
+    var G = gi[key]; if (d === today) G.today = true;
+    var t = dayTotalsFor(d); if (!t.n) continue;
+    if (!first) first = d;
+    var g = dayTargetsFor(d); G.eat += t.cal; G.tg += g.cal; G.n++; eat += t.cal; tgt += g.cal; prot += t.p; logged++;
+  }
+  if (!logged || !(tgt > 0)) return '';
+  groups.forEach(function(G){ if (G.n) { G.diff = G.eat - G.tg; run += G.diff; G.run = run; } });
+  if (per !== 'week') groups = groups.filter(function(G){ return G.n || G.today; });
+  var remTg = 0, remDays = 0; for (var dd = addDays(today, 1); dd <= end; dd = addDays(dd, 1)) { if (isAway(dd)) continue; remTg += dayTargetsFor(dd).cal; remDays++; }
+  var tolFor = function(t){ return Math.max(150, t * 0.03); }, cumT = 0, tol = tolFor(tgt), st = Math.abs(run) <= tol ? 'on' : run < 0 ? 'under' : 'over';
+  var sign = function(n){ return (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n)); };
+  var unit = { week: 'Day', month: 'Week', year: 'Month' }[per];
+  var head = st === 'on' ? 'On track for the ' + per : run < 0 ? 'Under for the ' + per + ' so far' : 'Over for the ' + per + ' so far';
+  var range = per === 'week' ? parseDateStr(start).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ' – ' + parseDateStr(end).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+    : per === 'month' ? td.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : String(y);
+  var seg = '<div class="wkseg">' + ['week','month','year'].map(function(p){ return '<button type="button" data-wkp="' + p + '"' + (p === per ? ' class="on"' : '') + '>' + p.charAt(0).toUpperCase() + p.slice(1) + '</button>'; }).join('') + '</div>';
+  return '<div class="card wk-card"><div class="wk-top"><h2>This ' + per + ' so far</h2>' + seg + '</div><div class="subhead" style="margin:-2px 0 12px">' + range + ' · ' + unit.toLowerCase() + 's add up as you go' + (per !== 'week' && first > start ? ' · logging since ' + parseDateStr(first).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '') + '</div>' +
+    '<div class="wk-head ' + st + '"><div class="wk-big">' + sign(run) + '<small>kcal</small></div><div><b>' + head + '</b><span>' + fmt(eat) + ' eaten of ' + fmt(tgt) + ' target · ' + logged + ' day' + (logged === 1 ? '' : 's') + ' logged</span></div></div>' +
+    '<div class="wk-table"><div class="wk-row wk-th"><span>' + unit + '</span><span>Eaten</span><span>Target</span><span>' + unit + '</span><span>Running</span></div>' +
+    groups.map(function(G){ if (!G.n) return '<div class="wk-row muted"><span>' + G.label + (G.today ? ' (today)' : '') + '</span><span class="wk-none">Nothing logged</span></div>';
+      cumT += G.tg; var dt = tolFor(G.tg / G.n) * Math.sqrt(G.n), rt = tolFor(cumT);
+      return '<div class="wk-row' + (G.today ? ' today' : '') + '"><span>' + G.label + (G.today ? ' <em>so far</em>' : '') + '</span><span>' + fmt(G.eat) + '</span><span>' + fmt(G.tg) + '</span><span class="' + (G.diff < -dt ? 'u' : G.diff > dt ? 'o' : 'k') + '">' + sign(G.diff) + '</span><span class="run ' + (Math.abs(G.run) <= rt ? 'k' : G.run < 0 ? 'u' : 'o') + '">' + sign(G.run) + '</span></div>'; }).join('') + '</div>' +
+    '<p class="hint" style="margin:10px 0 0">Protein: ' + fmt(prot / logged) + ' g a day on average (target ' + fmt(num((state.goals || {}).targetProtein)) + ' g).' +
+    ' Average ' + fmt(eat / logged) + ' kcal a day against ' + fmt(tgt / logged) + '.' +
+    (remDays ? (Math.abs(run / remDays) <= 500 ? ' To finish the ' + per + ' on target, aim for about <b>' + fmt((remTg - run) / remDays) + ' kcal</b> a day on the ' + remDays + ' day' + (remDays === 1 ? '' : 's') + ' left.'
+      : ' That’s too much to make up safely, so just hit each day’s target from here.') : '') + '</p></div>';
+}
 function weekSoFarHtml(today){
   var ws = startOfWeek(today), rows = [], eat = 0, tgt = 0, run = 0, prot = 0, logged = 0, fmt = function(n){ return Math.round(n).toLocaleString('en-GB'); };
   for (var i = 0; i < 7; i++) { var d = addDays(ws, i); if (d > today) break;
@@ -368,7 +422,7 @@ function renderToday(){
     '<div class="label">' + Math.round(tot.cal) + ' of ' + Math.round(tg.cal) + ' kcal</div></div></div>' +
     (tg.extra ? '<div class="earned">+' + tg.extra + ' kcal added for today’s training</div>' : '') +
     macroBar('Protein', tot.p, tg.p, false) + macroBar('Carbs', tot.c, tg.c) + macroBar('Fat', tot.f, tg.f) + '</div>';
-  html += weekSoFarHtml(today);
+  html += periodSoFarHtml(today);
   var keep = $('qw-weight') ? $('qw-weight').value : '';
   el.innerHTML = html;
   if (keep && $('qw-weight')) $('qw-weight').value = keep;
@@ -1129,11 +1183,12 @@ function renderProgress(){
   $('pw-weight-label').textContent = 'Weight (' + wUnit() + ')'; if ($('pw-waist-label')) $('pw-waist-label').textContent = 'Waist (' + zUnit() + ')';
   $('progress-weight-chart').innerHTML = buildWeightChart();
   $('progress-road').innerHTML = buildRoadHtml();
-  $('progress-mini-charts').innerHTML = [{f:'waistCm', l:'Waist (' + zUnit() + ')'}, {f:'bodyFatPct', l:'Body fat %'}, {f:'skeletalMusclePct', l:'Skeletal muscle %'}, {f:'restingHr', l:'Resting heart rate (bpm)'}].map(function(m){
+  $('progress-mini-charts').innerHTML = [{f:'waistCm', l:'Waist (' + zUnit() + ')'}, {f:'bodyFatPct', l:'Body fat %'}, {f:'skeletalMusclePct', l:'Skeletal muscle %'}, {f:'visceralFat', l:'Visceral fat'}, {f:'restingHr', l:'Resting heart rate (bpm)'}].map(function(m){
     var ch = buildMiniChart(m.f); if (!ch) return '';
     var c = lineChart(m.f, 56, 68, m.f === 'waistCm' ? zDisp : function(v){ return v; }), first = c.vals[0].v, last = c.vals[c.vals.length - 1].v, dp = m.f === 'restingHr' ? 0 : 1, d = last - first;
+    if (m.f === 'visceralFat') dp = 0;
     var good = m.f === 'skeletalMusclePct' ? d > 0 : d < 0, wks = Math.max(1, Math.round((c.vals[c.vals.length - 1].i - c.vals[0].i) / 7));
-    return '<div class="card mini-chart-card"><div class="mc-head"><h3>' + m.l + '</h3><div class="mc-val">' + last.toFixed(dp) + (Math.abs(d) >= Math.pow(10, -dp) ? '<small class="' + (good ? 'good' : 'bad') + '">' + (d > 0 ? '+' : '−') + Math.abs(d).toFixed(dp) + ' in ' + wks + ' wk' + (wks === 1 ? '' : 's') + '</small>' : '<small>steady</small>') + '</div></div>' + ch + '</div>'; }).join('');
+    return '<div class="card mini-chart-card"><div class="mc-head"><h3>' + m.l + '</h3><div class="mc-val">' + last.toFixed(dp) + (Math.abs(d) >= Math.pow(10, -dp) ? '<small class="' + (good ? 'good' : 'bad') + '">' + (d > 0 ? '+' : '−') + Math.abs(d).toFixed(dp) + ' in ' + wks + ' wk' + (wks === 1 ? '' : 's') + '</small>' : '<small>steady</small>') + '</div></div>' + ch + '</div>'; }).join('') + readingsLogHtml();
   var today = todayStr(), tw = startOfWeek(today), thisD = datesInRange(tw, weekIdx(today) + 1), lastD = datesInRange(addDays(tw, -7), 7);
   var foodD = thisD.filter(function(d){ return d !== today; }); if (!foodD.length) foodD = thisD;
   var wT = avgWeighinField(thisD, 'weightKg'), wL = avgWeighinField(lastD, 'weightKg'), zT = avgWeighinField(thisD, 'waistCm'), zL = avgWeighinField(lastD, 'waistCm');
@@ -1746,7 +1801,9 @@ function sendToCoach(mode, text, image){
   msgs.push({ role: 'user', text: text || (image ? 'Please read this photo.' : ''), photo: !!image, at: new Date().toISOString() });
   saveChat(msgs); COACH.busy = mode; unlockSpeech(); openCoach();
   coachCall(Object.assign({ mode: mode, text: text, messages: history }, Array.isArray(image) ? { images: image } : { image: image })).then(function(r){
-    msgs.push({ role: 'assistant', text: r.text, actions: r.actions || [], applied: [], at: new Date().toISOString() });
+    var acts = r.actions || [], applied = [];
+    if (mode === 'photo') acts.forEach(function(a, i){ if (a.type === 'log_weighin' && applyCoachAction(a)) applied[i] = true; });
+    msgs.push({ role: 'assistant', text: r.text, actions: acts, applied: applied, at: new Date().toISOString() });
     var ref = 'm' + (msgs.length - 1); setTimeout(function(){ afterCoachReply(r.text, ref); }, 60);
   }).catch(function(e){
     msgs.push({ role: 'assistant', text: e.message || 'Something went wrong.', error: true, at: new Date().toISOString() });
