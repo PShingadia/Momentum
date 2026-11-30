@@ -53,11 +53,11 @@ function wTxt(kg, d){ return wDisp(kg).toFixed(d == null ? 1 : d) + ' ' + wUnit(
 
 // ---------- toast ----------
 var toastTimer = null, toastUndoFn = null;
-function showToast(msg, onUndo){
+function showToast(msg, onUndo, label){
   $('toast-msg').textContent = msg;
-  $('toast-undo').style.display = onUndo ? '' : 'none';
+  $('toast-undo').style.display = onUndo ? '' : 'none'; $('toast-undo').textContent = label || 'Undo';
   $('toast').hidden = false; toastUndoFn = onUndo || null;
-  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ $('toast').hidden = true; toastUndoFn = null; }, 5000);
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ $('toast').hidden = true; toastUndoFn = null; }, label ? 8000 : 5000);
 }
 $('toast-undo').addEventListener('click', function(){ clearTimeout(toastTimer); $('toast').hidden = true; if (toastUndoFn) toastUndoFn(); toastUndoFn = null; });
 
@@ -741,9 +741,24 @@ $('food-form').addEventListener('submit', function(e){
   var data = { date: $('food-date').value || todayStr(), meal: $('food-meal').value, description: $('food-desc').value.trim(), calories: num($('food-cal').value),
     protein: num($('food-protein').value), carbs: num($('food-carbs').value), fat: num($('food-fat').value), loggedAt: new Date().toISOString() };
   if (!data.description) return;
+  var wasEdit = !!(state.editingFoodId || state.editingAuto), dk = data.description.trim().toLowerCase();
+  var prevTimes = state.food.filter(function(f){ return String(f.description || '').trim().toLowerCase() === dk && !state.pendingDeletes[f.id] && !f.auto; }).length;
   if (state.editingFoodId) DB.collection('food').doc(state.editingFoodId).set(data);
   else { if (state.editingAuto) addSkip('item', state.editingAuto.date, state.editingAuto.key); DB.collection('food').add(data); }
-  showToast(state.editingFoodId || state.editingAuto ? 'Entry updated.' : 'Added to ' + friendlyDate(data.date).toLowerCase() + '.');
+  var addedMsg = wasEdit ? 'Entry updated.' : 'Added to ' + friendlyDate(data.date).toLowerCase() + '.';
+  // favourites: keep them up to date, and offer to save foods you eat often
+  var fid = slugify(data.description), fav = state.foods[fid], m = num($('food-servings').value) || 1;
+  var per = { name: data.description, calories: Math.round(data.calories / m), protein: Math.round(data.protein / m), carbs: Math.round(data.carbs / m), fat: Math.round(data.fat / m) };
+  if (fav) {
+    var changed = ['calories', 'protein', 'carbs', 'fat'].some(function(k){ return Math.abs(num(fav[k]) - per[k]) >= 1; });
+    if (!wasEdit) DB.collection('foods').doc(fid).update({ useCount: num(fav.useCount) + 1, lastUsed: new Date().toISOString() });
+    if (changed) showToast(addedMsg + ' Your favourite has different numbers.', function(){ DB.collection('foods').doc(fid).update({ calories: per.calories, protein: per.protein, carbs: per.carbs, fat: per.fat }); showToast('Favourite updated.'); }, 'Update favourite');
+    else showToast(addedMsg);
+  } else if (!wasEdit) {
+    var times = prevTimes + 1;
+    if (times >= 3) showToast(addedMsg + ' You’ve had this ' + times + ' times.', function(){ saveFavourite(per); showToast('Saved to favourites.'); }, '☆ Save as favourite');
+    else showToast(addedMsg);
+  } else showToast(addedMsg);
   state.foodDate = data.date; clearFoodForm(); renderFood();
 });
 $('food-desc').addEventListener('input', function(){
