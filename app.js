@@ -220,14 +220,19 @@ $('tabbar').addEventListener('click', function(e){
   goToTab(btn.dataset.tab);
 });
 function goToTab(name){
-  document.querySelectorAll('nav.tabbar button').forEach(function(b){ b.classList.toggle('active', b.dataset.tab === name); });
+  var navName = name === 'insights' ? 'progress' : name;
+  document.querySelectorAll('nav.tabbar button').forEach(function(b){ b.classList.toggle('active', b.dataset.tab === navName); });
   document.querySelectorAll('.view').forEach(function(v){ v.classList.toggle('active', v.id === 'view-' + name); });
   window.scrollTo(0, 0);
   if (name === 'food' && !state.editingFoodId) { state.foodDate = todayStr(); $('food-date').value = todayStr(); $('food-meal').value = defaultMeal(); renderFood(); }
   if (name === 'exercise' && !state.editingExerciseId) $('ex-date').value = todayStr();
   if (name === 'progress') { $('pw-date').value = todayStr(); prefillWeighin(); renderProgress(); }
   if (name === 'insights') renderInsights();
+  if (name === 'coach') renderCoachTab();
 }
+document.addEventListener('click', function(e){ var sb = e.target.closest('[data-sub]'); if (sb) { goToTab(sb.dataset.sub); return; }
+  if (e.target.closest('#gear-btn')) { goToTab('goals'); return; } if (e.target.closest('[data-back-today]')) { goToTab('today'); return; }
+  if (e.target.closest('[data-goto-coach]')) { goToTab('coach'); return; } });
 
 // ---------- hero ----------
 function setGreeting(){
@@ -343,7 +348,7 @@ function renderToday(){
     '<div class="hero-stat"><div class="num">' + sessionsDone + (weeklyGoal ? '/' + weeklyGoal : '') + '</div><div class="label">sessions this week</div></div>');
   var weekWeighins = [];
   for (var i = 0; i <= weekIdx(today); i++) { var wd = addDays(ws, i); if (state.weighins[wd]) weekWeighins.push(state.weighins[wd]); }
-  var html = buildCoachCardHtml() + buildBriefingHtml() + buildChecklistHtml({ weighinToday: state.weighins[today], consumedCal: tot.cal, targetCal: tg.cal,
+  var html = coachLineHtml() + buildChecklistHtml({ weighinToday: state.weighins[today], consumedCal: tot.cal, targetCal: tg.cal,
     consumedProtein: tot.p, targetProtein: tg.p, sessions: sessionsOn(today), goalType: g.goalType, weekWeighins: weekWeighins });
 
   var pct = tg.cal > 0 ? clamp(tot.cal / tg.cal, 0, 1.3) : 0, good = pct <= 0.9;
@@ -1654,10 +1659,29 @@ function bodyTodayHtml(){
   if (got.length && missing.length) h += '<p class="hint" style="margin:6px 0 0">Not logged: ' + missing.join(', ') + '.</p>';
   return h + '</div>';
 }
+function coachLineHtml(){
+  var ci = coachDoc('checkin'), has = ci && ci.date === todayStr() && ci.text && !/^Sorry, I couldn/.test(ci.text), line = '';
+  if (has) { var plain = String(ci.text).replace(/\*\*/g, '').split(/\n+/).map(function(x){ return x.replace(/^[-•*\s]+/, '').trim(); }).filter(Boolean);
+    line = (plain.filter(function(x){ return /^today\b/i.test(x) || /most important|focus/i.test(x); })[0] || plain[1] || plain[0] || '').slice(0, 140); }
+  var w = state.weighins[todayStr()] || {}, body = num(w.weightKg) ? wTxt(num(w.weightKg)) + (num(w.bodyFatPct) ? ' · ' + w.bodyFatPct + '% fat' : '') + (num(w.restingHr) ? ' · ' + w.restingHr + ' bpm' : '') : '';
+  return '<button type="button" class="card coach-line" data-goto-coach><span class="ai-badge">Coach</span><span class="cl-text">' + (line ? escapeHtml(line) : (COACH.busy === 'checkin' ? 'Your coach is looking at your week…' : 'Get today’s check-in from your coach')) +
+    (body ? '<small>This morning: ' + escapeHtml(body) + '</small>' : '') + '</span><span class="cl-go">›</span></button>';
+}
+function renderCoachTab(){
+  var el = $('coach-content'); if (!el) return;
+  if (!state.ready || !state.goals) { el.innerHTML = '<div class="card"><div class="loading-note">Set up your goals first, then your coach can help.</div></div>'; return; }
+  var msgs = chatMessages().filter(function(m){ return !m.error; }), recent = msgs.slice(-4);
+  el.innerHTML = buildCoachCardHtml() +
+    '<div class="card"><div class="card-head"><h2>Conversation</h2>' + (msgs.length ? '<span class="hint" style="margin:0">' + msgs.length + ' messages</span>' : '') + '</div>' +
+    (recent.length ? '<div class="cb-list cb-inline">' + recent.map(function(m){ return '<div class="cb-msg ' + m.role + '">' + (m.photo ? '<div class="cb-photo">📷 Photo</div>' : '') + coachFormat(String(m.text || '').slice(0, 600)) + '</div>'; }).join('') + '</div>'
+      : '<p class="hint">Ask anything about your training, food or progress, talk to your coach, or send a photo of a plate, a menu or an MFP screen.</p>') +
+    '<button type="button" class="btn primary block" data-coach-open style="margin-top:10px">' + (msgs.length ? 'Open conversation' : 'Start a conversation') + '</button></div>' +
+    buildBriefingHtml();
+}
 function buildCoachCardHtml(){
   if (!state.goals) return '';
   var ci = coachDoc('checkin'), today = todayStr(), has = ci && ci.date === today && ci.text && !/^Sorry, I couldn/.test(ci.text);
-  var html = '<div class="card coach-card"><div class="card-head"><h2>Your coach</h2><span class="ai-badge">AI</span></div>';
+  var html = '<div class="card coach-card"><div class="card-head"><h2>Today’s check-in</h2><span class="ai-badge">AI</span></div>';
   if (has) html += '<div class="cb-text">' + coachFormat(ci.text) + '</div>' + speakBtn('c') + actionsHtml(ci.actions, ci.applied, 'c');
   else if (COACH.busy === 'checkin') html += '<div class="loading-note" style="text-align:left">Your coach is looking at your week…</div>';
   else if (COACH.error && COACH.error.code === 'not_configured') html += '<p class="hint" style="margin:0 0 10px">' + escapeHtml(COACH.error.message) + '</p>';
@@ -1715,7 +1739,7 @@ function sendToCoach(mode, text, image){
   });
 }
 function getCheckin(){
-  if (COACH.busy) return; COACH.busy = 'checkin'; unlockSpeech(); renderToday();
+  if (COACH.busy) return; COACH.busy = 'checkin'; unlockSpeech(); renderToday(); renderCoachTab();
   coachCall({ mode: 'checkin' }).then(function(r){
     if (!r || !r.text || !r.text.trim()) return;
     if (coachSpeakOn()) setTimeout(function(){ speak(r.text, 'c'); }, 50);
@@ -1766,9 +1790,62 @@ document.addEventListener('keydown', function(e){
 // ---------- render all ----------
 function renderAll(){
   if (!state.ready) { renderToday(); return; }
-  renderToday(); renderFood(); renderExercise(); renderPlan(); renderProgress(); renderQuickAdd(); renderFoodSuggestions(); renderSavedMeals(); renderAway(); renderCoachSheet();
+  renderToday(); renderFood(); renderExercise(); renderPlan(); renderProgress(); renderQuickAdd(); renderFoodSuggestions(); renderSavedMeals(); renderAway(); renderCoachSheet(); renderCoachTab(); renderMorning();
   if ($('view-insights').classList.contains('active')) renderInsights();
 }
+
+/* ---------- Morning routine panel (6–11am, disappears when done) ---------- */
+var AM = { ov: null, closedAt: 0, entering: false };
+function amKey(){ return 'momentum-am-' + todayStr(); }
+function amState(){ var t = todayStr(), w = state.weighins[t] || {}, ci = coachDoc('checkin'), sat = parseDateStr(t).getDay() === 6;
+  return { t: t, w: w, sat: sat, rhr: num(w.restingHr) > 0, scale: num(w.weightKg) > 0, waist: !sat || num(w.waistCm) > 0,
+    check: !!(ci && ci.date === t && ci.text && !/^Sorry, I couldn/.test(ci.text)) }; }
+function amDue(){ if (!state.ready || !state.goals) return false; var h = window.__amHour != null ? window.__amHour : new Date().getHours(), s = amState();
+  if (h < 6 || h >= 11 || isAway(s.t)) return false; try { if (localStorage.getItem(amKey())) return false; } catch(e){}
+  return !(s.rhr && s.scale && s.waist && s.check); }
+function renderMorning(force){
+  if (!AM.ov) { AM.ov = document.createElement('div'); AM.ov.className = 'overlay am-ov'; AM.ov.hidden = true; document.body.appendChild(AM.ov);
+    AM.ov.addEventListener('click', amClick); AM.ov.addEventListener('submit', amSubmit); AM.ov.addEventListener('focusin', function(e){ if (e.target.matches('input')) AM.entering = true; }); }
+  var due = amDue(); if (!due) { if (!AM.ov.hidden) { var s0 = amState(); if (s0.rhr && s0.scale && s0.waist && s0.check) { AM.ov.hidden = true; showToast('Morning routine done. Have a great day!'); } else AM.ov.hidden = true; } return; }
+  if (AM.ov.hidden && !force) { if (Date.now() - AM.closedAt < 30 * 60e3) return; }
+  if (AM.entering && !AM.ov.hidden) { amUpdateTicks(); return; }
+  var s = amState(), step = function(done, n, title, sub, body){ return '<div class="am-step' + (done ? ' done' : '') + '"><div class="am-n">' + (done ? '✓' : n) + '</div><div class="am-b"><b>' + title + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + (done ? '' : body) + '</div></div>'; };
+  var w = s.w, n = 1;
+  var html = '<div class="sheet am-sheet" role="dialog" aria-label="Morning routine"><div class="sheet-head"><h2>Good morning</h2><button type="button" class="sheet-close" data-am-close aria-label="Close">×</button></div>' +
+    '<p class="hint" style="margin:-6px 0 12px">Your morning check, about two minutes. This closes by itself once it’s done.</p>';
+  html += step(s.rhr, n++, 'Resting heart rate', s.rhr ? w.restingHr + ' bpm' : 'On waking, sitting up, before coffee',
+    '<form class="am-row" data-am="rhr"><input type="number" name="v" min="30" max="120" inputmode="numeric" placeholder="bpm"><button class="btn primary" type="submit">Save</button></form>');
+  html += step(s.scale, n++, 'Weigh in', s.scale ? [wTxt(num(w.weightKg)), num(w.bodyFatPct) ? w.bodyFatPct + '% fat' : '', num(w.visceralFat) ? 'visceral ' + w.visceralFat : '', num(w.skeletalMusclePct) ? 'muscle ' + w.skeletalMusclePct + '%' : ''].filter(Boolean).join(' · ') : 'After the bathroom, before food',
+    '<button type="button" class="btn primary block" data-coach-photo="body">📷 Read my scale screenshots</button>' +
+    '<details class="am-hand"><summary>Or type them in</summary><form class="am-grid" data-am="scale">' +
+    '<label>Weight (' + wUnit() + ')<input name="weightKg" type="number" step="0.1" inputmode="decimal" required></label><label>Body fat %<input name="bodyFatPct" type="number" step="0.1" inputmode="decimal"></label>' +
+    '<label>Visceral fat<input name="visceralFat" type="number" step="0.1" inputmode="decimal"></label><label>Skeletal muscle %<input name="skeletalMusclePct" type="number" step="0.1" inputmode="decimal"></label>' +
+    '<button class="btn primary block" type="submit" style="grid-column:1/-1">Save weigh-in</button></form></details>');
+  if (s.sat) html += step(s.waist, n++, 'Waist (Saturday)', s.waist ? +zDisp(num(w.waistCm)).toFixed(1) + ' ' + zUnit() : 'At the belly button, relaxed, after breathing out',
+    '<form class="am-row" data-am="waist"><input type="number" name="v" step="0.1" inputmode="decimal" placeholder="' + zUnit() + '"><button class="btn primary" type="submit">Save</button></form>');
+  html += step(s.check, n++, 'Your coach’s check-in', s.check ? 'Ready on the Coach tab' : (s.scale ? 'Your coach will include this morning’s numbers' : 'Best after you’ve weighed in'),
+    '<button type="button" class="btn ' + (s.scale && s.rhr ? 'primary' : '') + ' block" data-am-checkin>' + (COACH.busy === 'checkin' ? 'Your coach is looking at your week…' : 'Get my check-in') + '</button>');
+  html += '<div class="am-foot"><button type="button" class="linkbtn" data-am-skip>Not today</button><span class="hint" style="margin:0">Missed something? It stays on Today’s checklist.</span></div></div>';
+  AM.ov.innerHTML = html; AM.ov.hidden = false;
+}
+function amUpdateTicks(){ var s = amState(); AM.ov.querySelectorAll('.am-step').forEach(function(el, i){ var k = ['rhr','scale'].concat(s.sat ? ['waist'] : []).concat(['check'])[i]; if (s[k]) el.classList.add('done'); }); }
+function amClick(e){
+  if (e.target === AM.ov || e.target.closest('[data-am-close]')) { AM.ov.hidden = true; AM.closedAt = Date.now(); return; }
+  if (e.target.closest('[data-am-skip]')) { try { localStorage.setItem(amKey(), '1'); } catch(_){} AM.ov.hidden = true; showToast('Hidden until tomorrow morning.'); return; }
+  if (e.target.closest('[data-am-checkin]')) { getCheckin(); AM.ov.hidden = true; goToTab('coach'); return; }
+  var d = e.target.closest('details.am-hand'); if (d) AM.entering = true;
+}
+function amSubmit(e){
+  var f = e.target.closest('form[data-am]'); if (!f) return; e.preventDefault(); AM.entering = false;
+  var t = todayStr(), w = Object.assign({ date: t }, state.weighins[t] || {}), kind = f.dataset.am, v;
+  if (kind === 'rhr') { v = num(f.v.value); if (v < 30 || v > 120) { showToast('That doesn’t look like a resting heart rate (30–120).'); return; } w.restingHr = Math.round(v); }
+  else if (kind === 'waist') { v = num(f.v.value); if (!v) return; w.waistCm = Math.round(zToCm(v) * 10) / 10; }
+  else { v = num(f.weightKg.value); if (!v) return; w.weightKg = +wToKg(v).toFixed(2);
+    ['bodyFatPct','visceralFat','skeletalMusclePct'].forEach(function(k){ if (num(f[k].value)) w[k] = num(f[k].value); }); }
+  w.loggedAt = new Date().toISOString(); DB.collection('weighins').doc(t).set(w); showToast('Saved.');
+  setTimeout(function(){ renderMorning(true); }, 120);
+}
+document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') setTimeout(function(){ renderMorning(); }, 300); });
 var renderTimer = null;
 function scheduleRender(){ clearTimeout(renderTimer); renderTimer = setTimeout(renderAll, 30); }
 
@@ -1851,6 +1928,7 @@ function start(){
 // ---------- init ----------
 $('food-date').value = todayStr(); $('ex-date').value = todayStr(); $('ex-duration').value = DEFAULT_SESSION_MIN; $('food-meal').value = defaultMeal();
 renderToday(); renderSuggestion(); renderExSetsRows(); renderAway();
-setInterval(function(){ if (state.ready && document.visibilityState === 'visible') renderToday(); }, 60000);
+setInterval(function(){ if (state.ready && document.visibilityState === 'visible') { renderToday(); renderMorning(); } }, 60000);
+window.__mc = { goToTab: goToTab, renderMorning: renderMorning, amDue: amDue };
 start();
 })();

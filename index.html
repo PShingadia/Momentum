@@ -20,6 +20,7 @@
 <div class="app">
   <div class="header">
     <div class="hero">
+      <button type="button" class="gear" id="gear-btn" aria-label="Goals &amp; settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
       <button type="button" class="sync" id="sync-pill" aria-label="Sync status"><i></i><span id="sync-text">Saved</span></button>
       <div class="eyebrow" id="greeting-eyebrow">Momentum Coach</div>
       <h1 id="greeting-h1">Momentum Coach</h1>
@@ -31,6 +32,9 @@
 
   <!-- TODAY -->
   <div id="view-today" class="view active"><div id="today-content"></div></div>
+
+  <!-- COACH -->
+  <div id="view-coach" class="view"><div id="coach-content"></div></div>
 
   <!-- FOOD -->
   <div id="view-food" class="view">
@@ -155,6 +159,7 @@
 
   <!-- PROGRESS -->
   <div id="view-progress" class="view">
+    <div class="subseg" role="tablist"><button type="button" data-sub="progress" class="on">Body &amp; weight</button><button type="button" data-sub="insights">Insights</button></div>
     <div class="card">
       <h2>Weigh in</h2>
       <form id="pw-form">
@@ -190,6 +195,7 @@
 
   <!-- GOALS -->
   <div id="view-insights" class="view">
+    <div class="subseg" role="tablist"><button type="button" data-sub="progress">Body &amp; weight</button><button type="button" data-sub="insights" class="on">Insights</button></div>
     <div class="card">
       <div class="ins-seg" id="ins-periods"><button type="button" data-period="day">Day</button><button type="button" data-period="week" class="active">Week</button><button type="button" data-period="month">Month</button><button type="button" data-period="year">Year</button></div>
       <div class="daynav" style="margin:12px 0 0"><button type="button" id="ins-prev" aria-label="Previous">&#8249;</button><div class="label" id="ins-label"></div><button type="button" id="ins-next" aria-label="Next">&#8250;</button></div>
@@ -198,6 +204,7 @@
   </div>
 
   <div id="view-goals" class="view">
+    <div class="goals-top"><button type="button" class="btn small" data-back-today>‹ Back</button><h2>Goals &amp; settings</h2></div>
     <div class="card">
       <h2>Your goals</h2>
       <p class="subhead">This drives every daily recommendation. Update it any time your plan changes.</p>
@@ -266,9 +273,8 @@
   <button type="button" class="active" data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2-2 4 4 8-10 4 4"/></svg><span>Today</span></button>
   <button type="button" data-tab="food"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v8a2 2 0 002 2 2 2 0 002-2V2M8 12v10M16 2c-1.5 1.5-2 3-2 5s.5 3 2 4v11"/></svg><span>Food</span></button>
   <button type="button" data-tab="exercise"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7v10M19 7v10M2 12h3M19 12h3M8 12h8M5 9.5v5M19 9.5v5"/></svg><span>Exercise</span></button>
+  <button type="button" data-tab="coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1.1-4.6A8 8 0 1121 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>Coach</button>
   <button type="button" data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 6-8M14 6h5v5"/></svg><span>Progress</span></button>
-  <button type="button" data-tab="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Insights</span></button>
-  <button type="button" data-tab="goals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Goals</span></button>
 </nav>
 
 <div class="toast" id="toast" hidden role="status"><span id="toast-msg"></span><button type="button" id="toast-undo">Undo</button></div>
