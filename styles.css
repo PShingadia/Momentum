@@ -496,3 +496,12 @@ nav.tabbar svg{width:20px;height:20px}
 .swipe.open .swipe-acts{visibility:visible}
 .swipe-acts button{width:88px;border:0;font:700 13px var(--font-body);cursor:pointer;color:#fff}
 .swipe-acts .sa-move{background:#3a3f48}.swipe-acts .sa-del{background:#e5484d}
+.swipe-left{position:absolute;left:0;top:0;bottom:0;width:104px;border:0;background:#2f9e6b;color:#fff;font:700 13px var(--font-body);cursor:pointer;visibility:hidden}
+.swipe.open-l .swipe-left{visibility:visible}
+/* pull down to refresh */
+#ptr{position:fixed;top:calc(env(safe-area-inset-top) + 4px);left:50%;transform:translate(-50%,0);z-index:90;width:36px;height:36px;border-radius:50%;background:var(--surface-2);border:1px solid var(--border);box-shadow:0 6px 18px rgba(0,0,0,.5);display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .15s}
+#ptr span{width:16px;height:16px;border-radius:50%;border:2.5px solid var(--muted);border-top-color:var(--accent)}
+#ptr.show{opacity:1}#ptr.ready span{border-color:var(--accent)}
+#ptr.spin span{animation:ptrspin .8s linear infinite;border-color:var(--muted);border-top-color:var(--accent)}
+@keyframes ptrspin{to{transform:rotate(360deg)}}
+.sheet-head{touch-action:none}
