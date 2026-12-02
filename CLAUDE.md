@@ -1,0 +1,39 @@
+# Momentum: briefing for Claude
+
+Momentum (Momentum Coach) is Pravin's personal fitness and food tracker: a web app (PWA) on his iPhone, served from
+this repository (GitHub `PShingadia/Momentum`). Its sister app is Milestone (`PShingadia/Milestone`), his walk-and-ride
+planner, which sends logged walks and rides into Momentum's Exercise tab. Both are worked on in one chat, "App
+Development", for refinements and fixes.
+
+## Working with Pravin
+- Plain English, short answers; he reads on his phone. Lead with the answer. Screenshots are how he reports issues.
+- Don't start building a larger change until he says "Go" (or clearly agrees). For anything bigger than a tweak,
+  explain the idea first; offer a design mock-up (Design canvas) when it's about how a screen looks.
+- Keep the code clean, small and documented so it's easy to audit and change. Remove old code rather than hide it.
+- Before any big change, make a backup: note the current commit as the restore point and offer a zip of it.
+- After a change: check it (screenshots at phone width, 320–430 px), bump the version (below), commit, push to `main`,
+  and tell him to close and reopen the app to get it.
+
+## How it's built
+- No build step: plain scripts share one global scope, loaded in the order at the bottom of `index.html`:
+  `js/errors.js` first, then `config.js`, Supabase, `db.js`, `commonfoods.js`, `foodsearch.js`, then `js/core.js` …
+  `js/main.js` last. Each file starts with a comment saying what it does:
+  - `js/core.js` shared state, helpers, routine, targets; `js/today.js` the Today screen and coaching engine;
+    `js/food.js` food log and Add food; `js/exercise.js` exercise log; `js/progress.js` weigh-ins, charts, insights;
+    `js/goals.js` goals, away dates, account; `js/coach.js` the AI coach; `js/main.js` start-up.
+  - `db.js` the data layer: a local copy on the phone synced to his Supabase project (table `docs`: user_id, col,
+    id, data). `foodsearch.js` Open Food Facts search and barcodes; `commonfoods.js` everyday UK foods.
+- `sw.js`: **bump `SHELL` (`momentum-shell-vNN`) on every change**, and add any new file to its `CORE` list.
+- There are no automated tests: check changes by hand and with screenshots.
+
+## Shared with Milestone
+- The Supabase project and the `docs` table. Milestone writes exercise sessions (`col` `exercise`, `source`
+  `milestone`) and a backup of its activity log (`col` `milestone`, id `activity`); keep those working.
+- The Edge Function `coach` (Momentum's AI coach and Milestone's Ask Claude). Its **only copy** is in the Milestone
+  repository: `supabase/functions/coach/index.ts`. Edit it there, then send Pravin the file to paste into Supabase ›
+  Edge Functions › coach › Code › Deploy.
+
+## Git
+- Commit as `-c user.name=Claude -c user.email=noreply@anthropic.com`; push with `git -c push.negotiate=true push`.
+- Tags and new branches are refused (403): use commit hashes as restore points.
+- Latest before this file: `fc04b91` (add-food buttons fix, 1 Dec 2026).
