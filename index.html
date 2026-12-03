@@ -38,7 +38,7 @@
 
   <!-- FOOD -->
   <div id="view-food" class="view">
-    <div class="card" id="add-food-card">
+    <div class="card" id="add-food-card" data-fold="add food" data-fold-sum="Search, scan, paste a list or a photo">
       <div class="card-head"><h2>Add food</h2><span class="hint" style="margin:0" id="add-to-label"></span></div>
       <form id="food-form" autocomplete="off">
         <div class="find-row fs-wrap">
@@ -347,6 +347,7 @@
 <script src="js/progress.js"></script>
 <script src="js/goals.js"></script>
 <script src="js/coach.js"></script>
+<script src="js/fold.js"></script>
 <script src="js/main.js"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(function(){});

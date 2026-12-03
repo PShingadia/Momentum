@@ -507,3 +507,17 @@ nav.tabbar svg{width:20px;height:20px}
 @keyframes ptrspin{to{transform:rotate(360deg)}}
 .sheet-head{touch-action:none}
 .err-row{padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}.err-row b{display:block;font-size:12px;color:var(--muted)}.err-row span{display:block;color:var(--fg)}.err-row small{display:block;color:var(--muted);font-size:11px;word-break:break-all}
+/* Folding cards (js/fold.js): a chevron by each heading; a folded card shows only its heading and a summary line */
+.fold-head{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.card > h2.fold-head{display:flex;align-items:center;gap:8px}
+.fold-btn{margin-left:auto;flex:none;width:32px;height:32px;margin-top:-6px;margin-bottom:-6px;margin-right:-6px;display:inline-flex;align-items:center;justify-content:center;background:none;border:0;border-radius:10px;color:var(--muted);cursor:pointer;padding:0}
+.card-head .fold-btn,.brief-head .fold-btn,.wk-top .fold-btn{margin-left:0}
+.fold-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transform:rotate(180deg);transition:transform .2s}
+.card.folded .fold-btn svg{transform:none}
+.card.folded > :not(.fold-head):not(.fold-sum){display:none}
+.card.folded > .fold-head{margin-bottom:0}
+.fold-sum{display:none;font-size:13px;color:var(--fg);margin-top:4px}
+.card.folded > .fold-sum{display:block}
+.card-head.fold-head,.brief-head.fold-head,.wk-top.fold-head{justify-content:flex-start}
+.fold-head{flex-wrap:nowrap}
+.fold-head > h2{margin-right:auto;flex:0 1 auto}

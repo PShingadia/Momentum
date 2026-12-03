@@ -126,7 +126,7 @@ function renderToday(){
 
   var pct = tg.cal > 0 ? clamp(tot.cal / tg.cal, 0, 1.3) : 0, good = pct <= 0.9;
   var ringColor = good ? 'url(#ringGrad)' : (pct <= 1 ? 'var(--warn)' : 'var(--critical)'), R = 50, C = 2 * Math.PI * R;
-  html += '<div class="card"><h2>Calories today</h2>' + (tg.rest ? '<div class="subhead" style="margin:-6px 0 12px">Rest day: target lowered by 200 kcal (carbs).</div>' : '') +
+  html += '<div class="card" data-fold-sum="' + Math.round(tot.cal) + ' of ' + Math.round(tg.cal) + ' kcal · ' + Math.round(Math.abs(remaining)) + (remaining >= 0 ? ' left' : ' over') + '"><h2>Calories today</h2>' + (tg.rest ? '<div class="subhead" style="margin:-6px 0 12px">Rest day: target lowered by 200 kcal (carbs).</div>' : '') +
     '<div class="ring-wrap"><svg class="ring" width="124" height="124" viewBox="0 0 124 124"><defs><linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#C6F432"/><stop offset="100%" stop-color="#DBFF6A"/></linearGradient></defs>' +
     '<circle cx="62" cy="62" r="' + R + '" fill="none" stroke="var(--surface-2)" stroke-width="11"/>' +
     '<circle cx="62" cy="62" r="' + R + '" fill="none" stroke="' + ringColor + '" stroke-width="11" stroke-linecap="round" stroke-dasharray="' + (Math.min(pct, 1) * C).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 62 62)"' +

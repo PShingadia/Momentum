@@ -100,6 +100,7 @@ function renderProgress(){
     '<div class="week-stat"><div class="num">' + thisD.filter(function(d){ return state.weighins[d]; }).length + ' / 7</div><div class="label">days weighed in</div></div>' +
     '<div class="week-stat"><div class="num">' + distinctDates(sessionsIn(tw, today)) + '</div><div class="label">sessions done</div></div></div>';
   var v = buildVerdict();
+  $('progress-verdict').closest('.card').dataset.foldSum = v.label; // shown when the card is folded
   $('progress-verdict').innerHTML = '<div class="verdict-box"><span class="pill ' + v.pill + '">' + v.label + '</span><div class="vtext">' + v.text +
     (v.apply ? '<div style="margin-top:10px"><button type="button" class="btn primary" id="apply-weekly-adjust" data-delta="' + v.apply + '">Apply: ' + (v.apply > 0 ? '+' : '') + v.apply + ' kcal</button></div>' : '') + '</div></div>';
 }

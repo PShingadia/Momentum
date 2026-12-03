@@ -20,7 +20,8 @@ Development", for refinements and fixes.
   `js/main.js` last. Each file starts with a comment saying what it does:
   - `js/core.js` shared state, helpers, routine, targets; `js/today.js` the Today screen and coaching engine;
     `js/food.js` food log and Add food; `js/exercise.js` exercise log; `js/progress.js` weigh-ins, charts, insights;
-    `js/goals.js` goals, away dates, account; `js/coach.js` the AI coach; `js/main.js` start-up.
+    `js/goals.js` goals, away dates, account; `js/coach.js` the AI coach; `js/fold.js` folding cards (remembered on
+    the phone; a card can set `data-fold-sum` for its folded line); `js/main.js` start-up.
   - `db.js` the data layer: a local copy on the phone synced to his Supabase project (table `docs`: user_id, col,
     id, data). `foodsearch.js` Open Food Facts search and barcodes; `commonfoods.js` everyday UK foods.
 - `sw.js`: **bump `SHELL` (`momentum-shell-vNN`) on every change**, and add any new file to its `CORE` list.
