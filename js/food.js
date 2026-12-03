@@ -119,10 +119,11 @@ $('meals-toggle').addEventListener('click', function(){ showMeals($('more-meals'
 function foodDetailsUi(){
   var has = !!(state.editingFoodId || state.editingAuto || ($('food-desc').value.trim() && $('food-sugg').hidden));
   $('food-details').hidden = !has;
+  $('food-clear').hidden = !$('food-desc').value || !!(state.editingFoodId || state.editingAuto);
   var ml = { breakfast: 'breakfast', preworkout: 'pre-workout', postworkout: 'post-workout', lunch: 'lunch', dinner: 'dinner', snack: 'snacks' }[$('food-meal').value] || 'log';
   $('food-submit').textContent = state.editingFoodId || state.editingAuto ? 'Save changes' : 'Add to ' + ml;
   var fav = !!state.foods[slugify($('food-desc').value.trim())] && !!$('food-desc').value.trim();
-  $('food-save-star').textContent = fav ? '★' : '☆'; $('food-save-star').setAttribute('aria-pressed', String(fav)); $('food-save-star').classList.toggle('on', fav);
+  $('food-save-star').setAttribute('aria-pressed', String(fav)); $('food-save-star').setAttribute('aria-label', fav ? 'Remove from favourites' : 'Save to favourites'); $('food-save-star').classList.toggle('on', fav);
 }
 $('food-meal').addEventListener('change', foodDetailsUi);
 $('food-clear').addEventListener('click', function(){ clearFoodForm(); $('food-desc').focus(); });
@@ -140,7 +141,7 @@ function clearFoodForm(){
   ['food-desc','food-cal','food-protein','food-carbs','food-fat'].forEach(function(i){ $(i).value = ''; });
   $('food-servings').value = 1; state.foodBase = null; state.editingFoodId = null; state.editingAuto = null; $('food-date').value = state.foodDate; updateFoodFormMode(false);
 }
-function updateFoodFormMode(editing){ $('food-edit-note').hidden = !editing; $('food-clear').hidden = editing; foodDetailsUi(); }
+function updateFoodFormMode(editing){ $('food-edit-note').hidden = !editing; foodDetailsUi(); }
 $('food-edit-cancel').addEventListener('click', clearFoodForm);
 $('food-edit-del').addEventListener('click', function(){ var id = state.editingRawId; if (!id) return; clearFoodForm(); removeFood(id); });
 $('food-form').addEventListener('submit', function(e){

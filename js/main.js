@@ -44,7 +44,7 @@ function renderMorning(force){
   html += readingsStepsHtml(s, 1); n = s.sat ? 4 : 3;
   html += step(s.check, n++, 'Your coach’s check-in', s.check ? 'Ready on the Coach tab' : (s.scale ? 'Your coach will include this morning’s numbers' : 'Best after you’ve weighed in'),
     '<button type="button" class="btn ' + (s.scale && s.rhr ? 'primary' : '') + ' block" data-am-checkin>' + (COACH.busy === 'checkin' ? 'Your coach is looking at your week…' : 'Get my check-in') + '</button>');
-  html += '<div class="am-foot"><button type="button" class="linkbtn" data-am-skip>Not today</button><span class="hint" style="margin:0">Missed something? It stays on Today’s checklist.</span></div></div>';
+  html += '<div class="am-foot"><button type="button" class="btn small" data-am-skip>Not today</button><span class="hint" style="margin:0">Missed something? It stays on Today’s checklist.</span></div></div>';
   AM.ov.innerHTML = html; AM.ov.hidden = false;
 }
 function amUpdateTicks(){ var s = amState(); AM.ov.querySelectorAll('.am-step').forEach(function(el, i){ var k = ['rhr','scale'].concat(s.sat ? ['waist'] : []).concat(['check'])[i]; if (s[k]) el.classList.add('done'); }); }

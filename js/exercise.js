@@ -118,7 +118,7 @@ function updateCalEstimate(){
   if (exCalAuto) $('ex-cal').value = e.kcal;
   var h = exCalAuto
     ? 'Calculated: ' + e.kcal + ' kcal for ' + escapeHtml(wTxt(e.kg)) + (e.guessed ? ' (general activity)' : '') + '. Or type your own number (e.g. from your watch).'
-    : 'Using your number. <button type="button" class="linkbtn" id="ex-use-est">Use calculated ' + e.kcal + ' kcal</button>';
+    : '<span class="hint-row"><span>Using your number.</span><button type="button" class="pill-btn" id="ex-use-est">Use calculated ' + e.kcal + ' kcal</button></span>';
   if (hint.innerHTML !== h) hint.innerHTML = h;   // don't redraw under a finger mid-tap
 }
 ['ex-type', 'ex-duration', 'ex-intensity'].forEach(function(id){ $(id).addEventListener('input', updateCalEstimate); $(id).addEventListener('change', updateCalEstimate); });
