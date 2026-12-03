@@ -131,20 +131,22 @@ function startEditFood(id){
   state.editingRawId = id; state.editingFoodId = f.auto ? null : id; state.editingAuto = f.auto ? { date: f.date, key: f.mealId + '.' + f.idx } : null;
   $('food-date').value = f.date; $('food-meal').value = f.meal; $('food-desc').value = f.description;
   $('food-cal').value = f.calories || ''; $('food-protein').value = f.protein || ''; $('food-carbs').value = f.carbs || ''; $('food-fat').value = f.fat || '';
-  $('food-servings').value = 1; state.foodBase = null; updateFoodFormMode(true);
+  // servings can be changed while editing (e.g. 1 → 0.5): scale from what one serving of this entry was
+  var sv = num(f.servings) || 1;
+  $('food-servings').value = sv; state.foodBase = { cal: num(f.calories) / sv, p: num(f.protein) / sv, c: num(f.carbs) / sv, f: num(f.fat) / sv }; updateFoodFormMode(true);
   foodDetailsUi(); $('add-food-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function clearFoodForm(){
   ['food-desc','food-cal','food-protein','food-carbs','food-fat'].forEach(function(i){ $(i).value = ''; });
   $('food-servings').value = 1; state.foodBase = null; state.editingFoodId = null; state.editingAuto = null; $('food-date').value = state.foodDate; updateFoodFormMode(false);
 }
-function updateFoodFormMode(editing){ $('food-edit-note').hidden = !editing; foodDetailsUi(); }
+function updateFoodFormMode(editing){ $('food-edit-note').hidden = !editing; $('food-clear').hidden = editing; foodDetailsUi(); }
 $('food-edit-cancel').addEventListener('click', clearFoodForm);
 $('food-edit-del').addEventListener('click', function(){ var id = state.editingRawId; if (!id) return; clearFoodForm(); removeFood(id); });
 $('food-form').addEventListener('submit', function(e){
   e.preventDefault();
   var data = { date: $('food-date').value || todayStr(), meal: $('food-meal').value, description: $('food-desc').value.trim(), calories: num($('food-cal').value),
-    protein: num($('food-protein').value), carbs: num($('food-carbs').value), fat: num($('food-fat').value), loggedAt: new Date().toISOString() };
+    protein: num($('food-protein').value), carbs: num($('food-carbs').value), fat: num($('food-fat').value), servings: num($('food-servings').value) || 1, loggedAt: new Date().toISOString() };
   if (!data.description) return;
   var wasEdit = !!(state.editingFoodId || state.editingAuto), dk = data.description.trim().toLowerCase();
   var prevTimes = state.food.filter(function(f){ return String(f.description || '').trim().toLowerCase() === dk && !state.pendingDeletes[f.id] && !f.auto; }).length;
