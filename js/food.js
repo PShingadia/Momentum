@@ -23,7 +23,7 @@ function renderFood(){
     html += '<div class="meal-group"><div class="meal-group-head"><h3>' + getMealIcon(meal) + MEAL_LABELS[meal] + '</h3><span class="totals">' + Math.round(mc) + ' kcal</span></div>';
     items.forEach(function(f){
       html += '<div class="swipe"><button type="button" class="swipe-left" data-again-food="' + escapeHtml(f.id) + '" tabindex="-1">Add again</button><button type="button" class="swipe-del" data-delete-food="' + escapeHtml(f.id) + '" tabindex="-1">' + (f.auto ? 'Skip today' : 'Delete') + '</button><div class="entry swipe-row" data-edit-food="' + escapeHtml(f.id) + '"><div class="desc"><div class="desc-text">' + escapeHtml(f.description) +
-        '<div class="sub">' + (f.auto ? 'Auto · ' : '') + [Math.round(num(f.protein)) + 'g P', Math.round(num(f.carbs)) + 'g C', Math.round(num(f.fat)) + 'g F'].join(' · ') + '</div></div></div>' +
+        '<div class="sub">' + (f.auto ? 'Auto · ' : '') + (num(f.servings) && num(f.servings) !== 1 ? '× ' + num(f.servings) + ' · ' : '') + [Math.round(num(f.protein)) + 'g P', Math.round(num(f.carbs)) + 'g C', Math.round(num(f.fat)) + 'g F'].join(' · ') + '</div></div></div>' +
         '<div class="nums">' + Math.round(num(f.calories)) + ' kcal</div></div></div>';
     });
     Object.keys(autoIds).forEach(function(mid){ if (setLast[mid] !== meal) return; var gs = setGroups[mid] || [meal];
@@ -146,7 +146,7 @@ $('food-edit-del').addEventListener('click', function(){ var id = state.editingR
 $('food-form').addEventListener('submit', function(e){
   e.preventDefault();
   var data = { date: $('food-date').value || todayStr(), meal: $('food-meal').value, description: $('food-desc').value.trim(), calories: num($('food-cal').value),
-    protein: num($('food-protein').value), carbs: num($('food-carbs').value), fat: num($('food-fat').value), servings: num($('food-servings').value) || 1, loggedAt: new Date().toISOString() };
+    protein: num($('food-protein').value), carbs: num($('food-carbs').value), fat: num($('food-fat').value), servings: servingsVal(), loggedAt: new Date().toISOString() };
   if (!data.description) return;
   var wasEdit = !!(state.editingFoodId || state.editingAuto), dk = data.description.trim().toLowerCase();
   var prevTimes = state.food.filter(function(f){ return String(f.description || '').trim().toLowerCase() === dk && !state.pendingDeletes[f.id] && !f.auto; }).length;
@@ -154,7 +154,7 @@ $('food-form').addEventListener('submit', function(e){
   else { if (state.editingAuto) addSkip('item', state.editingAuto.date, state.editingAuto.key); DB.collection('food').add(data); }
   var addedMsg = wasEdit ? 'Entry updated.' : 'Added to ' + friendlyDate(data.date).toLowerCase() + '.';
   // favourites: keep them up to date, and offer to save foods you eat often
-  var fid = slugify(data.description), fav = state.foods[fid], m = num($('food-servings').value) || 1;
+  var fid = slugify(data.description), fav = state.foods[fid], m = servingsVal();
   var per = { name: data.description, calories: Math.round(data.calories / m), protein: Math.round(data.protein / m), carbs: Math.round(data.carbs / m), fat: Math.round(data.fat / m) };
   if (fav) {
     var changed = ['calories', 'protein', 'carbs', 'fat'].some(function(k){ return Math.abs(num(fav[k]) - per[k]) >= 1; });
@@ -176,8 +176,15 @@ $('food-desc').addEventListener('input', function(){
     state.foodBase = h ? { cal: h.mac.cal, p: h.mac.p, c: h.mac.c, f: h.mac.f } : null; }
   applyServings();
 });
+/* Servings as typed: 0.5, 0,5 (a comma keypad) or 1/2. A text box, not a number box, because the iPhone's number box
+   quietly drops what it can't read, so a half was lost. Anything unreadable counts as 1. */
+function servingsVal(){
+  var v = String($('food-servings').value || '').trim().replace(',', '.'), m = v.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+  var n = m ? m[1] / m[2] : parseFloat(v);
+  return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 1;
+}
 function applyServings(){
-  if (!state.foodBase) return; var m = num($('food-servings').value) || 1;
+  if (!state.foodBase) return; var m = servingsVal();
   $('food-cal').value = Math.round(state.foodBase.cal * m); $('food-protein').value = Math.round(state.foodBase.p * m); $('food-carbs').value = Math.round(state.foodBase.c * m); $('food-fat').value = Math.round(state.foodBase.f * m);
 }
 $('food-servings').addEventListener('input', applyServings);
@@ -190,7 +197,7 @@ $('food-save-star').addEventListener('click', function(){
   var name = $('food-desc').value.trim(); if (!name) { showToast('Find or type a food first.'); return; }
   var id = slugify(name);
   if (state.foods[id]) { DB.collection('foods').doc(id).delete(); showToast('Removed from favourites.'); }
-  else { var b = state.foodBase, m = num($('food-servings').value) || 1;
+  else { var b = state.foodBase, m = servingsVal();
     saveFavourite({ name: name, calories: b ? b.cal : num($('food-cal').value) / m, protein: b ? b.p : num($('food-protein').value) / m, carbs: b ? b.c : num($('food-carbs').value) / m, fat: b ? b.f : num($('food-fat').value) / m }); showToast('Saved to favourites.'); }
   setTimeout(foodDetailsUi, 50);
 });
