@@ -26,9 +26,11 @@ units and goal (Lose weight, Maintain, Build muscle & stay lean, Build muscle / 
 | `js/food.js` | Food log, swipe to edit or delete, Add food (find, scan, favourites, paste a list). |
 | `js/meals.js` | Saved meals: the cards (Log or Skip today, Edit), the editor (Repeats schedule, items picked from food search with an amount, Delete meal), Save as a meal from a day's log. |
 | `js/exercise.js` | Exercise log, sets, calories burned. |
-| `js/progress.js` | Weigh-ins and body readings, verdict, charts (personal scales), waist graph, Food Insights (including Each day vs target). |
+| `js/progress.js` | Progress › Body & weight: weigh-ins and body readings, verdict, charts (personal scales), waist graph, All readings. |
+| `js/insights.js` | Progress › Food Insights: daily averages, Each day vs target, target vs actual, macro split, by meal, by food type, where macros came from. |
 | `js/goals.js` | Goals and suggested targets, away dates and trip foods, account. |
-| `js/coach.js` | The AI coach (via the Supabase function `coach`), read-aloud and talk mode. |
+| `js/coach.js` | The AI coach (via the Supabase function `coach`): its summary, check-in, chat, photos, suggested actions, the Coach tab. |
+| `js/voice.js` | Coach replies read aloud and talk mode (the phone's own speech features). |
 | `js/fold.js` | Folds any card to one line and remembers it on the phone (`data-fold-sum` sets the folded line); a card stays open while you edit in it. |
 | `js/tips.js` | One-time tips for easy-to-miss things, one at a time per tab, in a bar above the tab bar (add a tip in `TIPS`). |
 | `js/main.js` | Renders everything, the morning check, the sign-in gate, start-up (loaded last). |
@@ -37,11 +39,12 @@ The scripts are plain JavaScript sharing one global scope, with no build step.
 
 ## Where to look, by what's on screen
 
-- **Coach tab:** `js/coach.js` (check-in, chat), `js/main.js` (Good morning panel).
+- **Coach tab:** `js/coach.js` (check-in, chat), `js/voice.js` (Listen, Talk), `js/main.js` (Good morning panel).
 - **Today tab:** `js/today.js` (hero, checklist, coaching flags, This week / month / year so far).
 - **Food tab:** `js/food.js`; Saved meals in `js/meals.js`. Schedules and their history are in `js/core.js` (`foodOn`, `mealOn`, `runsOn`).
 - **Exercise tab:** `js/exercise.js`.
-- **Progress tab:** `js/progress.js`. Chart scales are in `SCALE_BANDS`, the waist graph in `buildWaistCard`.
+- **Progress tab:** `js/progress.js` (Body & weight). Chart scales are in `SCALE_BANDS`, the waist graph in
+  `buildWaistCard`. Food Insights: `js/insights.js` (`renderInsights`, `insVsTarget`).
 - **⚙ Goals & settings:** `js/goals.js`.
 
 ## How some things work
