@@ -44,4 +44,6 @@ Development", for refinements and fixes.
 ## Git
 - Commit as `-c user.name=Claude -c user.email=noreply@anthropic.com`; push with `git -c push.negotiate=true push`.
 - Tags and new branches are refused (403): use commit hashes as restore points.
-- Latest before this file: `fc04b91` (add-food buttons fix, 1 Dec 2026).
+- Restore points: `fc04b91` (1 Dec 2026), `909cd1c` (v27, 3 Dec), `5f62d9b` (v34, 4 Dec: goals fixes, waist graph,
+  personal scales, automatic meal history).
+- `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

@@ -1,1 +1,61 @@
-# Momentum
+# Momentum Coach
+
+A personal fitness and food tracker: a web app (PWA) added to the iPhone home screen, served from this repository by
+GitHub Pages at https://pshingadia.github.io/Momentum/. It works offline: data is kept on the phone and synced to the
+user's own Supabase project. Its sister app is Milestone (walk and ride planner), which sends logged walks and rides
+into the Exercise tab.
+
+It is built for any user, not one person: targets, chart scales and coaching come from each user's own readings,
+units and goal (Lose weight, Maintain, Build muscle & stay lean, Build muscle / gain, General fitness).
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `index.html` | Every screen's markup, and the script load order at the bottom. |
+| `styles.css` | All styling (dark theme, cards, forms, charts). |
+| `sw.js` | Service worker: opens without signal, fetches updates. **Bump `SHELL` on every change**; list new files in `CORE`. |
+| `manifest.webmanifest`, `*.png` | Home-screen name and icons. |
+| `config.js` | The Supabase project address and public key (data is protected by sign-in and row security). |
+| `db.js` | Data layer: a local copy on the phone, synced to Supabase table `docs` (user_id, col, id, data); writes queue offline. |
+| `foodsearch.js` | Open Food Facts search and barcode scanning. |
+| `commonfoods.js` | Everyday UK foods with typical portions. |
+| `js/errors.js` | Catches anything that breaks and keeps it for ⚙ › App problems (loaded first). |
+| `js/core.js` | Shared state and helpers; routine (sessions, automatic meals, skips, away dates); targets and totals; tabs. |
+| `js/today.js` | Hero card, Today screen, the coaching engine (flags and wins for each goal), skipping and moving sessions. |
+| `js/food.js` | Food log, swipe to edit or delete, Add food (find, scan, favourites, saved and automatic meals, paste a list). |
+| `js/exercise.js` | Exercise log, sets, calories burned. |
+| `js/progress.js` | Weigh-ins and body readings, verdict, charts (personal scales), waist graph, insights. |
+| `js/goals.js` | Goals and suggested targets, away dates and trip foods, account. |
+| `js/coach.js` | The AI coach (via the Supabase function `coach`), read-aloud and talk mode. |
+| `js/fold.js` | Folds any card to one line and remembers it on the phone (`data-fold-sum` sets the folded line). |
+| `js/main.js` | Renders everything, the morning check, the sign-in gate, start-up (loaded last). |
+
+The scripts are plain JavaScript sharing one global scope, with no build step.
+
+## Where to look, by what's on screen
+
+- **Coach tab:** `js/coach.js` (check-in, chat), `js/main.js` (Good morning panel).
+- **Today tab:** `js/today.js` (hero, checklist, coaching flags, This week / month / year so far).
+- **Food tab:** `js/food.js`. Automatic meals and their history are in `js/core.js` (`foodOn`, `mealItemsOn`).
+- **Exercise tab:** `js/exercise.js`.
+- **Progress tab:** `js/progress.js`. Chart scales are in `SCALE_BANDS`, the waist graph in `buildWaistCard`.
+- **⚙ Goals & settings:** `js/goals.js`.
+
+## How some things work
+
+- **Automatic meals:** a saved meal can log itself each day. Editing one applies from that day on. The items it had
+  before are kept in the meal's `history` as `{until, items}`, so past days never change.
+- **Chart scales:** each chart is centred on the user's first five readings, with a band suited to the measure
+  (weight ±3% and stretched to the goal, waist ±10%, body fat ±4 points, muscle ±3, visceral ±3, resting HR ±10 bpm),
+  widened if a reading falls outside. Charts start at the first reading and grow to their full length.
+- **Coaching by goal:** calorie warnings for Lose, Maintain and General fitness; carb and under-eating nudges and the
+  Saturday waist check for the two build goals; the weekly verdict compares the 2-week weight trend with the goal.
+- **The coach function** is shared with Milestone. Its only copy is in the Milestone repository
+  (`supabase/functions/coach/index.ts`).
+
+## Checking a change
+
+There are no automated tests. Run the app locally with stand-in data (never a real account), open every tab for all
+five goals at 320 and 430 px wide, and check for errors and layout. Then bump `SHELL` in `sw.js`, commit and push to
+`main`. Phones pick up the new version when the app is closed and reopened.
