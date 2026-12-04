@@ -26,7 +26,7 @@ Development", for refinements and fixes.
   `js/errors.js` first, then `config.js`, Supabase, `db.js`, `commonfoods.js`, `foodsearch.js`, then `js/core.js` …
   `js/main.js` last. Each file starts with a comment saying what it does:
   - `js/core.js` shared state, helpers, routine, targets; `js/today.js` the Today screen and coaching engine;
-    `js/food.js` food log and Add food; `js/exercise.js` exercise log; `js/progress.js` weigh-ins, charts, insights;
+    `js/food.js` food log and Add food; `js/meals.js` saved meals and their schedules; `js/exercise.js` exercise log; `js/progress.js` weigh-ins, charts, insights;
     `js/goals.js` goals, away dates, account; `js/coach.js` the AI coach; `js/fold.js` folding cards (remembered on
     the phone; a card can set `data-fold-sum` for its folded line); `js/main.js` start-up.
   - `db.js` the data layer: a local copy on the phone synced to his Supabase project (table `docs`: user_id, col,
@@ -34,7 +34,7 @@ Development", for refinements and fixes.
 - `sw.js`: **bump `SHELL` (`momentum-shell-vNN`) on every change**, and add any new file to its `CORE` list.
 - There are no automated tests: check changes by hand and with screenshots.
 - Data safety: every delete or overwrite asks first (`confirmDialog`) and can be undone (change history in `db.js`,
-  ⚙ › Recent changes). Keep it that way for anything new.
+  ⚙ › Undo & restore). Keep it that way for anything new.
 
 ## Shared with Milestone
 - The Supabase project and the `docs` table. Milestone writes exercise sessions (`col` `exercise`, `source`
@@ -47,5 +47,5 @@ Development", for refinements and fixes.
 - Commit as `-c user.name=Claude -c user.email=noreply@anthropic.com`; push with `git -c push.negotiate=true push`.
 - Tags and new branches are refused (403): use commit hashes as restore points.
 - Restore points: `fc04b91` (1 Dec 2026), `909cd1c` (v27, 3 Dec), `5f62d9b` (v34, 4 Dec: goals fixes, waist graph,
-  personal scales, automatic meal history).
+  personal scales, automatic meal history), `217e32d` (v40, before the saved meals redesign).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

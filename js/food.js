@@ -13,7 +13,8 @@ function renderFood(){
   entries.forEach(function(f){ totals.cal += num(f.calories); totals.p += num(f.protein); totals.c += num(f.carbs); totals.f += num(f.fat); });
   $('food-day-total').innerHTML = '<div class="day-total"><span><b>' + Math.round(totals.cal) + '</b>' + (tg ? ' of ' + Math.round(tg.cal) + ' kcal' : ' kcal') + '</span><span>' +
     Math.round(totals.p) + 'P · ' + Math.round(totals.c) + 'C · ' + Math.round(totals.f) + 'F</span></div>';
-  $('food-copy-day').innerHTML = (notToday && entries.some(function(f){ return !f.auto; })) ? '<button type="button" class="btn block" id="copy-day-btn" style="margin-top:10px">Copy this day to today</button>' : '';
+  var own = entries.some(function(f){ return !f.auto; });
+  $('food-copy-day').innerHTML = own ? '<div class="day-btns">' + (notToday ? '<button type="button" class="btn" id="copy-day-btn">Copy this day to today</button>' : '') + '<button type="button" class="btn" id="save-as-meal">Save as a meal</button></div>' : '';
   if (isAway(state.foodDate)) $('food-copy-day').innerHTML += '<p class="hint">You’re marked as away on this day, so automatic meals are paused.</p>';
   if (!entries.length) { el.innerHTML = '<div class="empty" style="padding:20px 8px">Nothing logged for this day yet. Add food below.</div>'; return; }
   var html = '', setGroups = {}, setLast = {};
@@ -38,12 +39,18 @@ function renderFood(){
   try { renderSavedMeals(); } catch (e) {}
   try { foodDetailsUi(); } catch (e) {}
 }
-function copyEntriesToToday(entries){
+function copyEntriesToToday(entries, sure){
+  var today = foodOn(todayStr()).map(function(f){ return baseName(f.description); });
+  if (!sure && entries.length && entries.every(function(f){ return today.indexOf(baseName(f.description)) >= 0; })) {   // already copied: ask before doubling up
+    confirmDialog('Those foods are already on today. Copy them again?', 'Copy again').then(function(ok){ if (ok) copyEntriesToToday(entries, true); }); return; }
   var now = new Date().toISOString();
   entries.forEach(function(f){ DB.collection('food').add({ date: todayStr(), meal: f.meal, description: f.description, calories: num(f.calories), protein: num(f.protein), carbs: num(f.carbs), fat: num(f.fat), loggedAt: now }); });
   showToast('Copied to today.');
 }
-$('food-copy-day').addEventListener('click', function(e){ if (e.target.closest('#copy-day-btn')) copyEntriesToToday(foodOn(state.foodDate).filter(function(f){ return !f.auto; })); });
+$('food-copy-day').addEventListener('click', function(e){
+  if (e.target.closest('#copy-day-btn')) copyEntriesToToday(foodOn(state.foodDate).filter(function(f){ return !f.auto; }));
+  if (e.target.closest('#save-as-meal')) openSaveAsMeal();
+});
 $('food-prev').addEventListener('click', function(){ state.foodDate = addDays(state.foodDate, -1); renderFood(); });
 $('food-next').addEventListener('click', function(){ state.foodDate = addDays(state.foodDate, 1); renderFood(); });
 /* ---- phone gestures: swipe days/weeks, pull down to refresh, drag sheets down to close ---- */
@@ -296,83 +303,6 @@ $('food-desc').addEventListener('keydown', function(e){ if (e.key === 'Escape') 
 $('food-sugg').addEventListener('pointerdown', function(e){ e.preventDefault(); });
 $('food-sugg').addEventListener('click', function(e){ var b = e.target.closest('[data-fs]'); if (b) pickFoodSugg(+b.dataset.fs); });
 document.addEventListener('click', function(e){ if (!e.target.closest('.fs-wrap')) hideFoodSugg(); });
-function renderQuickAdd(){ /* favourites now live in the Find a food dropdown */ }
-function renderSavedMeals(){
-  var el = $('saved-meals-list'), arr = Object.keys(state.meals).map(function(id){ return Object.assign({ id: id }, state.meals[id]); });
-  var toChanges = '<div class="to-changes"><button type="button" class="pill-btn" data-to-changes>Restore deleted item</button></div>';
-  if (!arr.length) { el.innerHTML = '<div class="hint">No saved meals yet.</div>' + toChanges; return; }
-  el.innerHTML = arr.map(function(m){
-    var items = m.items || [], cal = items.reduce(function(s, it){ return s + num(it.calories); }, 0), auto = m.auto && m.auto.days && m.auto.days.length, paused = auto && isAway(state.foodDate);
-    return '<div class="swipe"><button type="button" class="swipe-del" data-delete-meal="' + escapeHtml(m.id) + '" tabindex="-1">Delete</button><div class="saved-meal-row swipe-row"><div class="name">' + escapeHtml(m.name) + '<div class="sub">' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' · ' + Math.round(cal) + ' kcal' +
-      (paused ? ' · <span style="color:var(--accent)">paused while you’re away: tap Log if you had it</span>' : auto ? ' · <span style="color:var(--accent)">logs itself every day</span>' : '') + '</div></div><div class="actions">' +
-      '<button type="button" class="btn small' + (auto ? ' primary' : '') + '" data-auto-meal="' + escapeHtml(m.id) + '">' + (auto ? 'Every day ✓' : 'Every day') + '</button>' +
-      (auto && !paused ? '' : '<button type="button" class="btn small' + (paused ? ' primary' : '') + '" data-log-meal="' + escapeHtml(m.id) + '">Log</button>') +
-      '<button type="button" class="btn small" data-edit-meal="' + escapeHtml(m.id) + '">Edit</button>' +
-      '</div></div></div>';
-  }).join('');
-  el.innerHTML += toChanges;
-}
-$('saved-meals-list').addEventListener('click', function(e){
-  var lb = e.target.closest('[data-log-meal]');
-  if (lb) { var m = state.meals[lb.dataset.logMeal]; if (!m) return; var now = new Date().toISOString();
-    (m.items || []).forEach(function(it){ DB.collection('food').add({ date: state.foodDate, meal: it.meal || 'breakfast', description: it.description, calories: num(it.calories), protein: num(it.protein), carbs: num(it.carbs), fat: num(it.fat), loggedAt: now }); });
-    showToast(m.name + ' logged for ' + (state.foodDate === todayStr() ? 'today' : friendlyDate(state.foodDate)) + '.'); return; }
-  var eb = e.target.closest('[data-edit-meal]');
-  if (eb) { var em = state.meals[eb.dataset.editMeal]; if (!em) return;
-    state.editingMealId = eb.dataset.editMeal;
-    state.mealBuilderRows = (em.items || []).map(function(it){ return Object.assign({}, it); });
-    if (!state.mealBuilderRows.length) state.mealBuilderRows = [{ meal: 'breakfast' }];
-    $('meal-name').value = em.name || ''; renderMealBuilderRows();
-    $('meal-builder-form').hidden = false; $('meal-builder-toggle').textContent = 'Cancel';
-    $('meal-builder-form').querySelector('button[type=submit]').textContent = 'Save changes';
-    $('meal-builder-form').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-  var ab = e.target.closest('[data-auto-meal]');
-  if (ab) { var id = ab.dataset.autoMeal, mm = state.meals[id], on = mm.auto && mm.auto.days && mm.auto.days.length;
-    DB.collection('meals').doc(id).update({ auto: on ? null : { days: DAY_KEYS.slice(), start: todayStr() } });
-    showToast(on ? mm.name + ' will no longer log itself.' : mm.name + ' will now log itself every day. Skip it on days you miss it, or set an away period in Goals.'); return; }
-  var db2 = e.target.closest('[data-delete-meal]');
-  if (db2) { var mid = db2.dataset.deleteMeal, saved = state.meals[mid];
-    confirmDialog('Delete saved meal “' + (saved.name || 'meal') + '”?' + (saved.auto && saved.auto.days && saved.auto.days.length ? ' It stops logging itself and comes off every past day it was logged on.' : ''), 'Delete').then(function(ok){ if (!ok) return;
-      DB.collection('meals').doc(mid).delete(); showToast('Meal deleted.', function(){ DB.collection('meals').doc(mid).set(saved); }); }); }
-});
-function renderMealBuilderRows(){
-  $('meal-builder-rows').innerHTML = state.mealBuilderRows.map(function(r, i){
-    return '<div class="meal-row"><input type="text" data-mb="description" data-i="' + i + '" placeholder="Item" value="' + escapeHtml(r.description || '') + '">' +
-      '<select data-mb="meal" data-i="' + i + '">' + MEALS.map(function(m){ return '<option value="' + m + '"' + (r.meal === m ? ' selected' : '') + '>' + MEAL_LABELS[m] + '</option>'; }).join('') + '</select>' +
-      '<label class="mb-n"><span>kcal</span><input type="number" data-mb="calories" data-i="' + i + '" value="' + (r.calories != null && r.calories !== '' ? r.calories : '') + '" inputmode="numeric"></label>' +
-      '<label class="mb-n"><span>Protein</span><input type="number" data-mb="protein" data-i="' + i + '" value="' + (r.protein != null && r.protein !== '' ? r.protein : '') + '" inputmode="numeric"></label>' +
-      '<label class="mb-n"><span>Carbs</span><input type="number" data-mb="carbs" data-i="' + i + '" value="' + (r.carbs != null && r.carbs !== '' ? r.carbs : '') + '" inputmode="numeric"></label>' +
-      '<label class="mb-n"><span>Fat</span><input type="number" data-mb="fat" data-i="' + i + '" value="' + (r.fat != null && r.fat !== '' ? r.fat : '') + '" inputmode="numeric"></label>' +
-      '<button type="button" data-mb-remove="' + i + '" class="btn danger" aria-label="Remove item">×</button></div>';
-  }).join('');
-}
-$('meal-add-row').addEventListener('click', function(){ state.mealBuilderRows.push({ meal: 'breakfast' }); renderMealBuilderRows(); });
-$('meal-builder-rows').addEventListener('input', function(e){ var t = e.target.closest('[data-mb]'); if (t) state.mealBuilderRows[+t.dataset.i][t.dataset.mb] = t.value; });
-$('meal-builder-rows').addEventListener('click', function(e){ var r = e.target.closest('[data-mb-remove]'); if (r) { state.mealBuilderRows.splice(+r.dataset.mbRemove, 1); renderMealBuilderRows(); } });
-$('meal-builder-toggle').addEventListener('click', function(){
-  var f = $('meal-builder-form'), show = f.hidden; f.hidden = !show; this.textContent = show ? 'Cancel' : '+ New meal';
-  state.editingMealId = null; f.querySelector('button[type=submit]').textContent = 'Save meal';
-  if (show) { state.mealBuilderRows = [{ meal: 'breakfast' }]; renderMealBuilderRows(); }
-});
-$('meal-builder-form').addEventListener('submit', function(e){
-  e.preventDefault();
-  var name = $('meal-name').value.trim(); if (!name) return;
-  var items = state.mealBuilderRows.filter(function(r){ return r.description && num(r.calories) > 0; }).map(function(r){ return { meal: r.meal || 'breakfast', description: r.description, calories: num(r.calories), protein: num(r.protein), carbs: num(r.carbs), fat: num(r.fat) }; });
-  if (!items.length) { showToast('Add at least one item with calories.'); return; }
-  var mid = state.editingMealId || slugify(name), old = state.editingMealId ? (state.meals[mid] || {}) : {};
-  // a new meal never overwrites an existing one with the same name: it gets its own id ("usual-breakfast-2")
-  if (!state.editingMealId) for (var k = 2; state.meals[mid]; k++) mid = slugify(name) + '-' + k;
-  var doc = { name: name, items: items, createdAt: old.createdAt || new Date().toISOString() };
-  if (old.auto) doc.auto = old.auto;
-  // an automatic meal changes from today on; past days keep the items they had (see mealItemsOn)
-  var today = todayStr(), hist = (old.history || []).slice();
-  if (old.auto && old.items && JSON.stringify(old.items) !== JSON.stringify(items) && !(old.auto.start >= today) && !(hist.length && hist[hist.length - 1].until === today))
-    hist.push({ until: today, items: old.items });
-  if (hist.length) doc.history = hist;
-  DB.collection('meals').doc(mid).set(doc);
-  var wasEdit = !!state.editingMealId; state.editingMealId = null; $('meal-builder-form').querySelector('button[type=submit]').textContent = 'Save meal';
-  $('meal-name').value = ''; state.mealBuilderRows = []; $('meal-builder-form').hidden = true; $('meal-builder-toggle').textContent = '+ New meal'; showToast(wasEdit ? (old.auto ? 'Meal updated from today. Past days stay as they were.' : 'Meal updated.') : 'Meal saved.');
-});
 var pasteParsed = [];
 // One food per line: meal | description | kcal | P | C | F.  Optional line "date: YYYY-MM-DD" sets the day.
 function parseFoodList(text){

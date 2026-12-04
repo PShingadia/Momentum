@@ -277,9 +277,10 @@ document.addEventListener('click', function(e){
   var sk = e.target.closest('[data-skip]'); if (sk) { skipSession(sk.dataset.skip); return; }
   var ap = e.target.closest('#apply-weekly-adjust');
   if (ap && state.goals) {
-    var delta = num(ap.dataset.delta); ap.disabled = true;
+    var delta = num(ap.dataset.delta), newCal = Math.round(Math.max(0, num(state.goals.targetCalories) + delta));
+    confirmDialog('Change your daily target to ' + newCal + ' kcal (' + (delta > 0 ? '+' : '') + delta + ' from carbs)?', 'Change').then(function(ok){ if (!ok) return; ap.disabled = true;
     DB.doc('goals/current').update({ targetCalories: Math.round(Math.max(0, num(state.goals.targetCalories) + delta)), targetCarbs: Math.round(Math.max(0, num(state.goals.targetCarbs) + delta / 4)), lastAdjustWeek: startOfWeek(todayStr()) })
-      .then(function(){ showToast('Targets updated: ' + (delta > 0 ? '+' : '') + delta + ' kcal from carbs.'); });
+      .then(function(){ showToast('Targets updated: ' + (delta > 0 ? '+' : '') + delta + ' kcal from carbs.'); }); });
   }
 });
 document.addEventListener('submit', function(e){

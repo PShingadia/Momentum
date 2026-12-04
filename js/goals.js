@@ -100,7 +100,7 @@ $('import-btn').addEventListener('click', function(){ $('import-file').click(); 
 $('import-file').addEventListener('change', function(){
   var f = this.files && this.files[0]; if (!f) return; var input = this;
   f.text().then(function(t){ var o = JSON.parse(t), n = Object.keys((o && o.docs) || {}).reduce(function(s, c){ return s + (c === 'changes' ? 0 : Object.keys(o.docs[c] || {}).length); }, 0);
-    return confirmDialog('Import ' + n + ' item' + (n === 1 ? '' : 's') + ' from this backup? Anything in it replaces what’s in the app now. You can undo it in Recent changes.', 'Import')
+    return confirmDialog('Import ' + n + ' item' + (n === 1 ? '' : 's') + ' from this backup? Anything in it replaces what’s in the app now. You can undo it in Undo & restore.', 'Import')
       .then(function(ok){ if (!ok) throw new Error('Import cancelled.'); return Store.importAll(o); }); }).then(function(n){ showToast('Imported ' + n + ' items. Welcome back!'); goToTab('today'); })
     .catch(function(err){ showToast(err && err.message ? err.message : 'Couldn’t read that file.'); }).then(function(){ input.value = ''; });
 });
@@ -152,7 +152,7 @@ document.addEventListener('click', function(e){
   if (e.target.closest('#err-clear')) { confirmDialog('Clear the list of app problems?', 'Clear').then(function(ok){ if (!ok) return; Object.keys(Store.cache.errors || {}).forEach(function(id){ DB.collection('errors').doc(id).delete(); }); if (window.ErrorLog) window.ErrorLog.clear(); renderErrors(); showToast('Cleared.'); }); }
 });
 
-// ---------- Recent changes (⚙): undo anything from the last 30 days (history kept by db.js) ----------
+// ---------- Undo & restore (top of ⚙ Goals & settings): undo anything from the last 30 days (history kept by db.js) ----------
 var CHANGE_NAMES = { food: 'food', exercise: 'session', weighins: 'weigh-in', meals: 'saved meal', foods: 'favourite', goals: 'goals', plan: 'weekly routine', away: 'away dates', foodpacks: 'trip foods', skips: '' };
 function describeChange(e){
   var d = e.after || e.before || {}, day = d.date ? ' (' + shortDate(d.date) + ')' : '';
@@ -173,7 +173,7 @@ function renderChanges(){
   el.innerHTML = (last ? '<button type="button" class="btn block" data-undo-group="' + last.group + '" style="margin-bottom:6px">Undo last change</button>' : '') +
     gs.map(function(g){ var first = describeChange(g.entries[0]), more = g.entries.length - 1;
       return '<div class="chg-row' + (g.undone ? ' undone' : '') + '"><div class="t">' + escapeHtml(first) + (more ? ' and ' + more + ' more' : '') + '<small>' + changeWhen(g.at) + (g.undone ? ' · undone' : '') + '</small></div>' +
-        (g.undone ? '' : '<button type="button" class="btn small" data-undo-group="' + g.group + '">Undo</button>') + '</div>'; }).join('');
+        (g.undone ? '' : '<button type="button" class="btn small" data-undo-group="' + g.group + '">' + (g.entries[0].after ? 'Undo' : 'Restore') + '</button>') + '</div>'; }).join('');
 }
 document.addEventListener('click', function(e){
   var b = e.target.closest('[data-undo-group]'); if (!b) return;
@@ -181,9 +181,4 @@ document.addEventListener('click', function(e){
   var what = describeChange(g.entries[0]) + (g.entries.length > 1 ? ' and ' + (g.entries.length - 1) + ' more' : '');
   confirmDialog('Undo “' + what + '”? It goes back to how it was before ' + changeWhen(g.at).replace(/^Today /, '') + '.', 'Undo').then(function(ok){
     if (ok) { Store.undoGroup(g.group); $('toast-undo').style.display = 'none'; showToast('Undone: ' + what + '.'); } });
-});
-// "Recent changes" buttons elsewhere (e.g. under Saved meals) open Goals & settings at the list
-document.addEventListener('click', function(e){
-  if (!e.target.closest('[data-to-changes]')) return;
-  goToTab('goals'); setTimeout(function(){ $('changes-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
 });

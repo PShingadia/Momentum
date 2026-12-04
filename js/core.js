@@ -16,7 +16,7 @@ var state = {
   foodpacks: {},
   db: null, ready: false, goals: null, food: [], exercise: [], plan: null, weighins: {}, foods: {}, meals: {}, skips: {}, away: {}, coach: {},
   foodDate: todayStr(), editingFoodId: null, editingAuto: null, editingExerciseId: null, editingVirtual: null,
-  pendingDeletes: {}, foodBase: null, mealBuilderRows: [], exSetsRows: [], exWeekStart: null, reportText: '', goalsFormTouched: false
+  pendingDeletes: {}, foodBase: null, exSetsRows: [], exWeekStart: null, reportText: '', goalsFormTouched: false
 };
 
 // ---------- helpers ----------
@@ -138,23 +138,31 @@ function sessionById(id){
   var x = state.exercise.filter(function(e){ return e.id === id; })[0]; return x ? Object.assign({}, x, { virtual: false }) : null;
 }
 
-/* The items an automatic meal had on day d. Editing an automatic meal applies from that day on: the items it had
-   before are kept in history as {until, items} (until = the day the change took effect), so past days stay as they were. */
-function mealItemsOn(m, d){
+/* Automatic meals. A saved meal's auto is its schedule ("Repeats"): null (log it yourself), { days: [...DAY_KEYS] }
+   (every day, weekdays, or one day a week) or { monthDay: n } (that date each month; the 29th–31st fall on the last
+   day of shorter months), each with start (the first day). Editing a meal's items or schedule applies from that day
+   on: what it had before is kept in history as { until, items, auto } (until = the day the change took effect), so
+   past days never change. */
+function mealOn(m, d){ // the items and schedule a meal had on day d
   var h = (m.history || []).filter(function(x){ return d < x.until; })[0];
-  return (h ? h.items : m.items) || [];
+  return h ? { items: h.items || [], auto: h.auto !== undefined ? h.auto : m.auto } : { items: m.items || [], auto: m.auto };
 }
-function autoMeals(){ return Object.keys(state.meals).map(function(id){ return Object.assign({ id: id }, state.meals[id]); }).filter(function(m){ return m.auto && m.auto.days && m.auto.days.length; }); }
-function baseName(s){ return String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[~\s]+/g, ' ').trim(); }
+function runsOn(auto, d){ // does this schedule log the meal on day d?
+  if (!auto || (auto.start && d < auto.start)) return false;
+  if (auto.monthDay) { var p = parseDateStr(d), last = new Date(p.getFullYear(), p.getMonth() + 1, 0).getDate(); return p.getDate() === Math.min(auto.monthDay, last); }
+  return (auto.days || []).indexOf(DAY_KEYS[weekdayMon0(d)]) >= 0;
+}
+function baseName(s){ return String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[~\s]+/g, ' ').trim(); }   // a food's name without amounts, to spot the same food
+function isAutoMeal(m){ return !!(m && m.auto && ((m.auto.days && m.auto.days.length) || m.auto.monthDay)); }
+function autoMeals(){ return Object.keys(state.meals).map(function(id){ return Object.assign({ id: id }, state.meals[id]); }).filter(isAutoMeal); }
 function foodOn(d){
   var real = state.food.filter(function(f){ return f.date === d && !state.pendingDeletes[f.id]; });
   if (d > todayStr() || isAway(d)) return real;
   var out = real.slice();
-  autoMeals().forEach(function(m){
-    if (m.auto.start && d < m.auto.start) return;
-    if (m.auto.days.indexOf(DAY_KEYS[weekdayMon0(d)]) < 0) return;
-    if (isSkipped('meal', d, m.id)) return;
-    mealItemsOn(m, d).forEach(function(it, idx){
+  Object.keys(state.meals).forEach(function(id){
+    var m = Object.assign({ id: id }, state.meals[id]), on = mealOn(m, d);
+    if (!runsOn(on.auto, d) || isSkipped('meal', d, m.id)) return;
+    on.items.forEach(function(it, idx){
       var meal = it.meal || 'breakfast';
       if (isSkipped('item', d, m.id + '.' + idx)) return;
       if (real.some(function(r){ return baseName(r.description) === baseName(it.description); })) return;

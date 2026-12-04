@@ -74,13 +74,6 @@
       </div>
       <div id="more-meals" hidden>
         <div id="saved-meals-list"></div>
-        <button type="button" class="btn small" id="meal-builder-toggle" style="margin-top:8px">+ New meal</button>
-        <form id="meal-builder-form" hidden style="margin-top:10px">
-          <div class="field"><label for="meal-name">Meal name</label><input type="text" id="meal-name" placeholder="e.g. Usual breakfast" required></div>
-          <div id="meal-builder-rows"></div>
-          <button type="button" class="btn small" id="meal-add-row">+ Add item</button>
-          <button type="submit" class="btn primary block" style="margin-top:10px">Save meal</button>
-        </form>
         <details class="more"><summary>Type or paste a list of foods</summary>
           <div class="field" style="margin-top:8px"><label for="paste-text">One per line: meal | description | kcal | P | C | F</label>
             <textarea id="paste-text" rows="4" placeholder="breakfast | Oats &amp; whey | 380 | 30 | 45 | 6"></textarea></div>
@@ -197,6 +190,11 @@
 
   <div id="view-goals" class="view">
     <div class="goals-top"><button type="button" class="btn small" data-back-today>‹ Coach</button><h2>Goals &amp; settings</h2></div>
+    <div class="card" id="changes-card">
+      <h2>Undo &amp; restore</h2>
+      <p class="hint" style="margin-top:0">Anything you add, change or delete in the app is kept here for 30 days, so you can put it back.</p>
+      <div id="changes-list"></div>
+    </div>
     <div class="card">
       <h2>Your goals</h2>
       <p class="subhead">This drives every daily recommendation. Update it any time your plan changes.</p>
@@ -241,12 +239,6 @@
         <div class="field"><label for="g-notes">Notes for your coach</label><textarea id="g-notes" placeholder="Injuries, preferences, schedule…"></textarea></div>
         <button type="submit" class="btn primary block">Save goals</button>
       </form>
-    </div>
-
-    <div class="card" id="changes-card">
-      <h2>Recent changes</h2>
-      <p class="hint" style="margin-top:0">Everything you add, change or delete is kept here for 30 days, so you can put it back.</p>
-      <div id="changes-list"></div>
     </div>
 
     <div class="card" id="account-card">
@@ -351,6 +343,7 @@
 <script src="js/core.js"></script>
 <script src="js/today.js"></script>
 <script src="js/food.js"></script>
+<script src="js/meals.js"></script>
 <script src="js/exercise.js"></script>
 <script src="js/progress.js"></script>
 <script src="js/goals.js"></script>

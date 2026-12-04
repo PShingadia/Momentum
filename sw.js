@@ -2,8 +2,8 @@
    App files: network first (so updates arrive), saved copy when offline.
    Libraries and fonts: cached after first use.
    Your data and food searches always go to the network (the app keeps its own offline copy of your data). */
-const SHELL = 'momentum-shell-v40';
-const CORE = ['./', './index.html', './styles.css', './js/errors.js', './js/core.js', './js/today.js', './js/food.js', './js/exercise.js', './js/progress.js', './js/goals.js', './js/coach.js', './js/fold.js', './js/main.js', './db.js', './foodsearch.js', './commonfoods.js', './config.js', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
+const SHELL = 'momentum-shell-v41';
+const CORE = ['./', './index.html', './styles.css', './js/errors.js', './js/core.js', './js/today.js', './js/food.js', './js/meals.js', './js/exercise.js', './js/progress.js', './js/goals.js', './js/coach.js', './js/fold.js', './js/main.js', './db.js', './foodsearch.js', './commonfoods.js', './config.js', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 const STATIC = /cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com/;
 
 self.addEventListener('install', e => {

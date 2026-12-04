@@ -344,6 +344,10 @@ document.addEventListener('click', function(e){
   if (e.target.closest('[data-body-manual]')) { goToTab('progress'); prefillWeighin(); setTimeout(function(){ var f = $('pw-form'); f.scrollIntoView({ behavior: 'smooth', block: 'start' }); $('pw-weight').focus(); }, 80); return; }
   var b = e.target.closest('[data-coach-act]'); if (!b || b.disabled) return;
   var parts = b.dataset.coachAct.split('|'), ref = parts[0], idx = +parts[1];
+  // changing targets or the weekly routine asks first; everything else can be undone from its pop-up
+  var act = ref === 'c' ? (coachDoc('checkin') || { actions: [] }).actions[idx] : ((chatMessages()[+ref.slice(1)] || {}).actions || [])[idx];
+  if (act && (act.type === 'set_targets' || act.type === 'set_routine_day') && !b.dataset.sure) {
+    confirmDialog(actionLabel(act) + '?', 'Change').then(function(ok){ if (ok) { b.dataset.sure = '1'; b.click(); } }); return; }
   if (ref === 'c') { var ci = coachDoc('checkin'); if (!ci || !ci.actions[idx]) return;
     if (applyCoachAction(ci.actions[idx])) { var ap = (ci.applied || []).slice(); ap[idx] = true; DB.doc('coach/checkin').update({ applied: ap }); } return; }
   var mi = +ref.slice(1), msgs = chatMessages().slice(), m = msgs[mi]; if (!m || !m.actions || !m.actions[idx]) return;

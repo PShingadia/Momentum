@@ -4,7 +4,7 @@
 // ---------- render all ----------
 function renderAll(){
   if (!state.ready) { renderToday(); return; }
-  renderToday(); renderFood(); renderExercise(); renderPlan(); renderProgress(); renderQuickAdd(); renderFoodSuggestions(); renderSavedMeals(); renderAway(); renderChanges(); try { renderErrors(); } catch (e) {} renderCoachSheet(); renderCoachTab(); renderMorning();
+  renderToday(); renderFood(); renderExercise(); renderPlan(); renderProgress(); renderFoodSuggestions(); renderSavedMeals(); renderAway(); renderChanges(); try { renderErrors(); } catch (e) {} renderCoachSheet(); renderCoachTab(); renderMorning();
   if ($('view-insights').classList.contains('active')) renderInsights();
 }
 

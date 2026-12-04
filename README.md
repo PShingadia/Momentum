@@ -23,7 +23,8 @@ units and goal (Lose weight, Maintain, Build muscle & stay lean, Build muscle / 
 | `js/errors.js` | Catches anything that breaks and keeps it for ⚙ › App problems (loaded first). |
 | `js/core.js` | Shared state and helpers; routine (sessions, automatic meals, skips, away dates); targets and totals; tabs. |
 | `js/today.js` | Hero card, Today screen, the coaching engine (flags and wins for each goal), skipping and moving sessions. |
-| `js/food.js` | Food log, swipe to edit or delete, Add food (find, scan, favourites, saved and automatic meals, paste a list). |
+| `js/food.js` | Food log, swipe to edit or delete, Add food (find, scan, favourites, paste a list). |
+| `js/meals.js` | Saved meals: the cards (Log or Skip today, Edit), the editor (Repeats schedule, items picked from food search with an amount, Delete meal), Save as a meal from a day's log. |
 | `js/exercise.js` | Exercise log, sets, calories burned. |
 | `js/progress.js` | Weigh-ins and body readings, verdict, charts (personal scales), waist graph, insights. |
 | `js/goals.js` | Goals and suggested targets, away dates and trip foods, account. |
@@ -37,22 +38,25 @@ The scripts are plain JavaScript sharing one global scope, with no build step.
 
 - **Coach tab:** `js/coach.js` (check-in, chat), `js/main.js` (Good morning panel).
 - **Today tab:** `js/today.js` (hero, checklist, coaching flags, This week / month / year so far).
-- **Food tab:** `js/food.js`. Automatic meals and their history are in `js/core.js` (`foodOn`, `mealItemsOn`).
+- **Food tab:** `js/food.js`; Saved meals in `js/meals.js`. Schedules and their history are in `js/core.js` (`foodOn`, `mealOn`, `runsOn`).
 - **Exercise tab:** `js/exercise.js`.
 - **Progress tab:** `js/progress.js`. Chart scales are in `SCALE_BANDS`, the waist graph in `buildWaistCard`.
 - **⚙ Goals & settings:** `js/goals.js`.
 
 ## How some things work
 
-- **Automatic meals:** a saved meal can log itself each day. Editing one applies from that day on. The items it had
-  before are kept in the meal's `history` as `{until, items}`, so past days never change.
+- **Saved meals and Repeats:** a saved meal can log itself every day, on weekdays, once a week (on a chosen day) or
+  monthly (on a date; the 29th–31st fall on the last day of shorter months). Its `auto` holds the schedule. Changing a
+  meal's items or schedule applies from that day on: what it had before is kept in the meal's `history` as
+  `{until, items, auto}`, so past days never change. Items are added by picking a food (your foods, everyday foods,
+  branded products) and an amount; numbers only need typing for something not listed, or the coach can estimate them.
 - **Chart scales:** each chart is centred on the user's first five readings, with a band suited to the measure
   (weight ±3% and stretched to the goal, waist ±10%, body fat ±4 points, muscle ±3, visceral ±3, resting HR ±10 bpm),
   widened if a reading falls outside. Charts start at the first reading and grow to their full length.
 - **Coaching by goal:** calorie warnings for Lose, Maintain and General fitness; carb and under-eating nudges and the
   Saturday waist check for the two build goals; the weekly verdict compares the 2-week weight trend with the goal.
 - **Safety net:** `db.js` keeps what was there before every add, change or delete for 30 days (collection
-  `changes`; writes within 1.5 s are one action). Any pop-up after a change offers Undo, ⚙ › Recent changes lists
+  `changes`; writes within 1.5 s are one action). Any pop-up after a change offers Undo, ⚙ › Undo & restore (top of Goals & settings) lists
   them with Undo, and `confirmDialog()` (in `js/core.js`) asks "Are you sure?" before anything is deleted or replaced.
   New delete or overwrite buttons must use `confirmDialog()`.
 - **The coach function** is shared with Milestone. Its only copy is in the Milestone repository
