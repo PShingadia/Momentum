@@ -329,10 +329,10 @@ function renderMealBuilderRows(){
   $('meal-builder-rows').innerHTML = state.mealBuilderRows.map(function(r, i){
     return '<div class="meal-row"><input type="text" data-mb="description" data-i="' + i + '" placeholder="Item" value="' + escapeHtml(r.description || '') + '">' +
       '<select data-mb="meal" data-i="' + i + '">' + MEALS.map(function(m){ return '<option value="' + m + '"' + (r.meal === m ? ' selected' : '') + '>' + MEAL_LABELS[m] + '</option>'; }).join('') + '</select>' +
-      '<label class="mb-n"><span>kcal</span><input type="number" data-mb="calories" data-i="' + i + '" value="' + (r.calories || '') + '" inputmode="numeric"></label>' +
-      '<label class="mb-n"><span>Protein</span><input type="number" data-mb="protein" data-i="' + i + '" value="' + (r.protein || '') + '" inputmode="numeric"></label>' +
-      '<label class="mb-n"><span>Carbs</span><input type="number" data-mb="carbs" data-i="' + i + '" value="' + (r.carbs || '') + '" inputmode="numeric"></label>' +
-      '<label class="mb-n"><span>Fat</span><input type="number" data-mb="fat" data-i="' + i + '" value="' + (r.fat || '') + '" inputmode="numeric"></label>' +
+      '<label class="mb-n"><span>kcal</span><input type="number" data-mb="calories" data-i="' + i + '" value="' + (r.calories != null && r.calories !== '' ? r.calories : '') + '" inputmode="numeric"></label>' +
+      '<label class="mb-n"><span>Protein</span><input type="number" data-mb="protein" data-i="' + i + '" value="' + (r.protein != null && r.protein !== '' ? r.protein : '') + '" inputmode="numeric"></label>' +
+      '<label class="mb-n"><span>Carbs</span><input type="number" data-mb="carbs" data-i="' + i + '" value="' + (r.carbs != null && r.carbs !== '' ? r.carbs : '') + '" inputmode="numeric"></label>' +
+      '<label class="mb-n"><span>Fat</span><input type="number" data-mb="fat" data-i="' + i + '" value="' + (r.fat != null && r.fat !== '' ? r.fat : '') + '" inputmode="numeric"></label>' +
       '<button type="button" data-mb-remove="' + i + '" class="btn danger" aria-label="Remove item">×</button></div>';
   }).join('');
 }
