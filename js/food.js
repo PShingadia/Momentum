@@ -329,9 +329,10 @@ function renderMealBuilderRows(){
   $('meal-builder-rows').innerHTML = state.mealBuilderRows.map(function(r, i){
     return '<div class="meal-row"><input type="text" data-mb="description" data-i="' + i + '" placeholder="Item" value="' + escapeHtml(r.description || '') + '">' +
       '<select data-mb="meal" data-i="' + i + '">' + MEALS.map(function(m){ return '<option value="' + m + '"' + (r.meal === m ? ' selected' : '') + '>' + MEAL_LABELS[m] + '</option>'; }).join('') + '</select>' +
-      '<input type="number" data-mb="calories" data-i="' + i + '" placeholder="kcal" value="' + (r.calories || '') + '" inputmode="numeric">' +
-      '<input type="number" data-mb="protein" data-i="' + i + '" placeholder="P" value="' + (r.protein || '') + '" inputmode="numeric">' +
-      '<input type="number" data-mb="carbs" data-i="' + i + '" placeholder="C" value="' + (r.carbs || '') + '" inputmode="numeric">' +
+      '<label class="mb-n"><span>kcal</span><input type="number" data-mb="calories" data-i="' + i + '" value="' + (r.calories || '') + '" inputmode="numeric"></label>' +
+      '<label class="mb-n"><span>Protein</span><input type="number" data-mb="protein" data-i="' + i + '" value="' + (r.protein || '') + '" inputmode="numeric"></label>' +
+      '<label class="mb-n"><span>Carbs</span><input type="number" data-mb="carbs" data-i="' + i + '" value="' + (r.carbs || '') + '" inputmode="numeric"></label>' +
+      '<label class="mb-n"><span>Fat</span><input type="number" data-mb="fat" data-i="' + i + '" value="' + (r.fat || '') + '" inputmode="numeric"></label>' +
       '<button type="button" data-mb-remove="' + i + '" class="btn danger" aria-label="Remove item">×</button></div>';
   }).join('');
 }
@@ -351,9 +352,14 @@ $('meal-builder-form').addEventListener('submit', function(e){
   var mid = state.editingMealId || slugify(name), old = state.editingMealId ? (state.meals[mid] || {}) : {};
   var doc = { name: name, items: items, createdAt: old.createdAt || new Date().toISOString() };
   if (old.auto) doc.auto = old.auto;
+  // an automatic meal changes from today on; past days keep the items they had (see mealItemsOn)
+  var today = todayStr(), hist = (old.history || []).slice();
+  if (old.auto && old.items && JSON.stringify(old.items) !== JSON.stringify(items) && !(old.auto.start >= today) && !(hist.length && hist[hist.length - 1].until === today))
+    hist.push({ until: today, items: old.items });
+  if (hist.length) doc.history = hist;
   DB.collection('meals').doc(mid).set(doc);
   var wasEdit = !!state.editingMealId; state.editingMealId = null; $('meal-builder-form').querySelector('button[type=submit]').textContent = 'Save meal';
-  $('meal-name').value = ''; state.mealBuilderRows = []; $('meal-builder-form').hidden = true; $('meal-builder-toggle').textContent = '+ New meal'; showToast(wasEdit ? 'Meal updated.' : 'Meal saved.');
+  $('meal-name').value = ''; state.mealBuilderRows = []; $('meal-builder-form').hidden = true; $('meal-builder-toggle').textContent = '+ New meal'; showToast(wasEdit ? (old.auto ? 'Meal updated from today. Past days stay as they were.' : 'Meal updated.') : 'Meal saved.');
 });
 var pasteParsed = [];
 // One food per line: meal | description | kcal | P | C | F.  Optional line "date: YYYY-MM-DD" sets the day.

@@ -123,6 +123,12 @@ function sessionById(id){
   var x = state.exercise.filter(function(e){ return e.id === id; })[0]; return x ? Object.assign({}, x, { virtual: false }) : null;
 }
 
+/* The items an automatic meal had on day d. Editing an automatic meal applies from that day on: the items it had
+   before are kept in history as {until, items} (until = the day the change took effect), so past days stay as they were. */
+function mealItemsOn(m, d){
+  var h = (m.history || []).filter(function(x){ return d < x.until; })[0];
+  return (h ? h.items : m.items) || [];
+}
 function autoMeals(){ return Object.keys(state.meals).map(function(id){ return Object.assign({ id: id }, state.meals[id]); }).filter(function(m){ return m.auto && m.auto.days && m.auto.days.length; }); }
 function baseName(s){ return String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[~\s]+/g, ' ').trim(); }
 function foodOn(d){
@@ -133,7 +139,7 @@ function foodOn(d){
     if (m.auto.start && d < m.auto.start) return;
     if (m.auto.days.indexOf(DAY_KEYS[weekdayMon0(d)]) < 0) return;
     if (isSkipped('meal', d, m.id)) return;
-    (m.items || []).forEach(function(it, idx){
+    mealItemsOn(m, d).forEach(function(it, idx){
       var meal = it.meal || 'breakfast';
       if (isSkipped('item', d, m.id + '.' + idx)) return;
       if (real.some(function(r){ return baseName(r.description) === baseName(it.description); })) return;
