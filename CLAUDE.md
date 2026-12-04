@@ -32,7 +32,7 @@ Development", for refinements and fixes.
   - `db.js` the data layer: a local copy on the phone synced to his Supabase project (table `docs`: user_id, col,
     id, data). `foodsearch.js` Open Food Facts search and barcodes; `commonfoods.js` everyday UK foods.
 - `sw.js`: **bump `SHELL` (`momentum-shell-vNN`) on every change**, and add any new file to its `CORE` list.
-- Tests: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` runs about 50 browser checks with a
+- Tests: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` runs about 75 browser checks with a
   stand-in Supabase and made-up data (`tests/`, never his account; the app never loads them). Run them before every
   release and add a check for anything new; also look at screenshots at phone width.
 - Data safety: every delete or overwrite asks first (`confirmDialog`) and can be undone (change history in `db.js`,

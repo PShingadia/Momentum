@@ -208,11 +208,14 @@ test('food insights: each day vs target adds up, leaves today out, and taps thro
   const r = await page.evaluate(() => {
     const s = startOfWeek(todayStr()), days = [];
     for (let d = s; d < todayStr(); d = addDays(d, 1)) days.push(d);
-    return {days, target: days.reduce((a, d) => a + dayTargetsFor(d).p, 0), sum: document.querySelector('.vt-sum').textContent,
+    // what was eaten, saved meals that log themselves included
+    const ate = days.reduce((a, d) => a + foodOn(d).reduce((s, f) => s + num(f.protein), 0), 0);
+    return {days, ate, target: days.reduce((a, d) => a + dayTargetsFor(d).p, 0), sum: document.querySelector('.vt-sum').textContent,
       bars: document.querySelectorAll('.vt-col .vt-bar').length, faded: document.querySelectorAll('.vt-bar.sofar').length};
   });
-  const ate = rows.filter(x => x.col === 'food' && r.days.includes(x.data.date)).reduce((a, x) => a + x.data.protein, 0);
-  const want = `This week: ${ate.toLocaleString('en-GB')}g of ${r.target.toLocaleString('en-GB')}g target`;
+  const fromRows = rows.filter(x => x.col === 'food' && r.days.includes(x.data.date)).reduce((a, x) => a + x.data.protein, 0);
+  check(r.ate === fromRows + r.days.length * (45 + 34), 'the days include the logged food and Usual breakfast', {ate: r.ate, fromRows});
+  const want = `This week: ${Math.round(r.ate).toLocaleString('en-GB')}g of ${r.target.toLocaleString('en-GB')}g target`;
   check(r.sum.startsWith(want), 'the week total is protein eaten on finished days vs their targets', {want, got: r.sum});
   check(r.faded === 1, 'today shows faded and is not counted yet', r);
   await page.locator('.vt-col[data-ins-day]').first().click();
@@ -250,6 +253,118 @@ test('exercise: logging a session adds it to the week', async browser => {
   await page.waitForTimeout(500);
   const n1 = await page.evaluate(() => document.querySelectorAll('#exercise-list [data-edit-ex]').length);
   check(n1 === n0 + 1, 'the session is listed', {n0, n1});
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+/* ---------- saved meals ---------- */
+test('saved meals: an every-day meal logs itself, can be skipped for today and brought back', async browser => {
+  const {page, ctx, errors, tab} = await openApp(browser);
+  await tab('food');
+  const auto = () => page.evaluate(() => [...document.querySelectorAll('#food-list .entry')].filter(e => /Auto/.test(e.textContent)).length);
+  check((await auto()) === 2, 'Usual breakfast shows today as two Auto items', await auto());
+  await page.evaluate(() => document.querySelector('#food-list [data-skip-meal]').click());
+  await page.waitForTimeout(200);
+  await page.click('.confirm-ov [data-cf="1"]');
+  await page.waitForTimeout(400);
+  check((await auto()) === 0, 'Didn’t have it today takes it off today');
+  await page.click('#toast-undo');
+  await page.waitForTimeout(400);
+  check((await auto()) === 2, 'Undo puts it back');
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('saved meals: log one by hand, edit its name, save a day as a meal, delete with Undo', async browser => {
+  const {page, ctx, errors, tab} = await openApp(browser);
+  await tab('food');
+  await page.evaluate(() => showMeals(true));
+  await page.waitForTimeout(200);
+  const card = name => page.locator('[data-meal-card]').filter({hasText: name});
+  await card('Sunday roast').locator('[data-meal-log]').click();
+  await page.waitForTimeout(400);
+  const logged = await page.evaluate(() => ({
+    items: [...document.querySelectorAll('#food-list .entry')].filter(e => /Roast/.test(e.textContent)).length,
+    btn: document.querySelector('[data-meal-card="sunday-roast"] [data-meal-log]').textContent
+  }));
+  check(logged.items === 2 && logged.btn === 'Logged ✓', 'Log today adds both items and the button says Logged ✓', logged);
+  await card('Sunday roast').locator('[data-meal-edit]').click();
+  await page.waitForTimeout(300);
+  await page.fill('#me-name', 'Roast dinner');
+  await page.evaluate(() => $('me-name').dispatchEvent(new Event('input', {bubbles: true})));
+  await page.locator('#saved-meals-list form button[type=submit]').click();
+  await page.waitForTimeout(400);
+  check((await card('Roast dinner').count()) === 1, 'Edit renames the meal');
+  await page.click('#save-as-meal');
+  await page.waitForTimeout(300);
+  await page.fill('#sam-name', 'Test day');
+  await page.click('[data-sam-save]');
+  await page.waitForTimeout(400);
+  const made = await page.evaluate(() => Object.values(state.meals).find(m => m.name === 'Test day'));
+  check(!!made && made.items.length >= 1 && !made.auto, 'Save as a meal makes a new meal from today’s log', made && made.items.length);
+  await card('Roast dinner').locator('[data-meal-edit]').click();
+  await page.waitForTimeout(300);
+  await page.locator('[data-me-delete]').click();
+  await page.waitForTimeout(200);
+  await page.click('.confirm-ov [data-cf="1"]');
+  await page.waitForTimeout(400);
+  check((await card('Roast dinner').count()) === 0, 'Delete meal asks first, then removes it');
+  await page.click('#toast-undo');
+  await page.waitForTimeout(400);
+  check((await card('Roast dinner').count()) === 1, 'Undo brings the meal back');
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+/* ---------- goals ---------- */
+test('goals: each of the five goals saves, with suggested targets, and the header follows', async browser => {
+  const {page, ctx, errors, tab} = await openApp(browser);
+  const labels = {lose: 'Lean Cut', maintain: 'Maintain', recomp: 'Lean Build', gain: 'Muscle Build', fitness: 'Fitness'};
+  for (const goal of Object.keys(labels)) {
+    await tab('goals');
+    await page.selectOption('#g-type', goal);
+    await page.evaluate(() => $('g-type').dispatchEvent(new Event('change', {bubbles: true})));
+    await page.waitForTimeout(200);
+    await page.click('#apply-suggested');
+    await page.click('#goals-form button[type=submit]');
+    await page.waitForTimeout(400);
+    const g = await page.evaluate(() => state.goals);
+    await tab('today');
+    const head = await page.evaluate(() => document.body.innerText);
+    check(g.goalType === goal && g.targetCalories > 1200 && g.targetProtein > 0 && g.targetCarbs > 0 && g.targetFat > 0 && head.includes(labels[goal]),
+      `${goal}: saved with targets (${g.targetCalories} kcal) and the header says ${labels[goal]}`, {goal: g.goalType, kcal: g.targetCalories});
+  }
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+/* ---------- the AI coach (a stand-in for the coach function) ---------- */
+test('coach: the check-in and a chat reply show, and a suggested target change asks first and applies', async browser => {
+  const {page, ctx, errors, tab} = await openApp(browser);
+  await tab('coach');
+  await page.evaluate(() => (window.__coachReply = {kind: 'checkin', text: '**Yesterday** went well.\n- Carbs were short: add 80g oats.', actions: []}));
+  await page.click('#coach-checkin');
+  await page.waitForTimeout(500);
+  const ci = await page.evaluate(() => ({text: document.querySelector('#view-coach').innerText, sent: window.__cloud.coach[0]}));
+  check(/Yesterday went well/.test(ci.text) && /add 80g oats/.test(ci.text), 'the check-in shows, formatted', ci.text.slice(0, 120));
+  check(ci.sent && ci.sent.mode === 'checkin' && ci.sent.summary && ci.sent.today === '2026-12-04', 'it sends the day’s summary to the coach', ci.sent && Object.keys(ci.sent));
+  await page.evaluate(() => (window.__coachReply = {kind: 'message', text: 'Try more carbs.', used: 2, limit: 10,
+    actions: [{type: 'set_targets', calories: 2800, carbs: 330}]}));
+  await page.locator('#view-coach [data-coach-open]').first().click();
+  await page.waitForTimeout(300);
+  await page.fill('#coach-input', 'How am I doing?');
+  await page.evaluate(() => $('coach-form').requestSubmit());
+  await page.waitForTimeout(600);
+  const chat = await page.evaluate(() => [...document.querySelectorAll('.cb-msg')].map(m => m.textContent));
+  check(chat.some(t => /How am I doing/.test(t)) && chat.some(t => /Try more carbs/.test(t)), 'your message and the reply show in the chat', chat);
+  await page.locator('[data-coach-act]').last().click();
+  await page.waitForTimeout(200);
+  const asked = await page.evaluate(() => !!document.querySelector('.confirm-ov'));
+  check(asked, 'changing targets asks first');
+  await page.click('.confirm-ov [data-cf="1"]');
+  await page.waitForTimeout(400);
+  const g = await page.evaluate(() => ({cal: state.goals.targetCalories, carbs: state.goals.targetCarbs}));
+  check(g.cal === 2800 && g.carbs === 330, 'then the new targets apply', g);
   check(!errors.length, 'no errors', errors);
   await ctx.close();
 });
