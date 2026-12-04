@@ -11,32 +11,72 @@ function avgFoodField(dates, field){
   var v = dates.map(function(d){ var it = foodOn(d); return it.length ? it.reduce(function(s, f){ return s + num(f[field]); }, 0) : null; }).filter(function(x){ return x != null; });
   return v.length ? v.reduce(function(a, b){ return a + b; }, 0) / v.length : null;
 }
-function lineChart(field, days, H, toDisp, dots){
-  var today = todayStr(), start = addDays(today, -(days - 1)), pts = [];
-  for (var i = 0; i < days; i++) { var r = state.weighins[addDays(start, i)]; pts.push({ i: i, v: r && num(r[field]) > 0 ? toDisp(num(r[field])) : null }); }
+/* Personal chart scales. Nothing is fixed to one person: each scale is centred on that person's early readings (the
+   middle of their first five) with a band that suits the measure, so the app fits anyone who uses it. Weight also
+   stretches to include the goal. A reading outside the band widens the scale to fit it. */
+var SCALE_BANDS = {
+  weightKg: { pct: 0.03, goal: true },  // ±3%, plus the goal weight
+  waistCm: { pct: 0.10 },               // ±10% (31 in → 28–34 in)
+  bodyFatPct: { abs: 4 },               // ±4 points (10% → 6–14%)
+  skeletalMusclePct: { abs: 3 },        // ±3 points
+  visceralFat: { abs: 3, min: 1 },      // ±3 on the scale's rating
+  restingHr: { abs: 10, min: 30 }       // ±10 bpm
+};
+function fieldReadings(field){ // [{d, v}] oldest first, raw stored values
+  return Object.keys(state.weighins).filter(function(d){ var w = state.weighins[d]; return w && !w.deleted && num(w[field]) > 0; }).sort()
+    .map(function(d){ return { d: d, v: num(state.weighins[d][field]) }; });
+}
+/* {lo, hi, step} in display units: labels every step, faint lines every half step. 'shown' are the values on the chart;
+   'step' can be fixed (the waist graph uses 1 in or 2 cm). */
+function personalScale(field, toDisp, shown, step){
+  var band = SCALE_BANDS[field] || { pct: 0.1 }, first = fieldReadings(field).slice(0, 5).map(function(x){ return x.v; }).sort(function(a, b){ return a - b; });
+  if (!first.length) return null;
+  var base = toDisp(first[Math.floor((first.length - 1) / 2)]), w = band.abs != null ? band.abs : base * band.pct, lo = base - w, hi = base + w;
+  var t = band.goal && state.goals && num(state.goals.targetWeight) ? toDisp(num(state.goals.targetWeight)) : null;
+  if (t != null) { lo = Math.min(lo, t - w / 3); hi = Math.max(hi, t + w / 3); }
+  if (band.min != null) lo = Math.max(lo, band.min);
+  if (!step) { var r = hi - lo; step = [0.5, 1, 2, 5, 10, 20, 50].filter(function(x){ return r / x <= 8; })[0] || 100; }
+  lo = Math.round(lo / step) * step; hi = Math.round(hi / step) * step; if (hi <= lo) hi = lo + step;
+  if (t != null) { while (t > hi - step / 4) hi += step; while (t < lo + step / 4) lo -= step; }   // the goal never sits on the edge
+  (shown || []).forEach(function(v){ while (v < lo) lo -= step; while (v > hi) hi += step; });
+  return { lo: lo, hi: hi, step: step };
+}
+/* A chart over the last 'days' days, or from the first reading if that's more recent (at least a week shown), so a
+   new user's chart uses the full width from day one. */
+function lineChart(field, days, H, toDisp){
+  var today = todayStr(), rs = fieldReadings(field); if (!rs.length) return null;
+  var span = Math.min(days, Math.max(7, Math.round((parseDateStr(today) - parseDateStr(rs[0].d)) / 864e5) + 1)), start = addDays(today, -(span - 1)), pts = [];
+  for (var i = 0; i < span; i++) { var r = state.weighins[addDays(start, i)]; pts.push({ i: i, v: r && !r.deleted && num(r[field]) > 0 ? toDisp(num(r[field])) : null }); }
   var vals = pts.filter(function(p){ return p.v != null; }); if (!vals.length) return null;
-  var mn = Math.min.apply(null, vals.map(function(p){ return p.v; })), mx = Math.max.apply(null, vals.map(function(p){ return p.v; }));
-  if (mn === mx) { mn -= 1; mx += 1; } var pd = (mx - mn) * 0.18; mn -= pd; mx += pd;
+  var sc = personalScale(field, toDisp, vals.map(function(p){ return p.v; })), mn = sc.lo, mx = sc.hi;
   var W = 280, L = 30, R = 6, T = 10, B = 14, pw = W - L - R, ph = H - T - B;
-  function X(i){ return L + i / (days - 1) * pw; } function Y(v){ return T + (1 - (v - mn) / (mx - mn)) * ph; }
-  return { pts: pts, vals: vals, X: X, Y: Y, W: W, H: H, L: L, T: T, pw: pw, ph: ph, mn: mn, mx: mx };
+  function X(i){ return L + i / (span - 1) * pw; } function Y(v){ return T + (1 - (v - mn) / (mx - mn)) * ph; }
+  return { pts: pts, vals: vals, X: X, Y: Y, W: W, H: H, L: L, T: T, pw: pw, ph: ph, mn: mn, mx: mx, step: sc.step, start: start, span: span };
+}
+/* horizontal lines for a chart's scale: a line every step and a faint one every half step; labels on every step
+   ('all') or only the top and bottom ('ends', for the small charts) */
+function scaleLines(c, labels){
+  var h = '';
+  for (var g = c.mn; g <= c.mx + 1e-9; g += c.step / 2) { var lab = Math.abs(g / c.step - Math.round(g / c.step)) < 1e-9, y = c.Y(g).toFixed(1);
+    h += '<line x1="' + c.L + '" x2="' + (c.L + c.pw) + '" y1="' + y + '" y2="' + y + '" stroke="var(--border)" stroke-width="' + (lab ? 1 : 0.5) + '"' + (lab ? '' : ' opacity=".55"') + '/>' +
+      (lab && (labels === 'all' || Math.abs(g - c.mn) < 1e-9 || Math.abs(g - c.mx) < 1e-9) ? '<text x="' + (c.L - 5) + '" y="' + (+y + 3) + '" text-anchor="end" font-size="9" fill="var(--muted)">' + +g.toFixed(1) + '</text>' : ''); }
+  return h;
 }
 function buildWeightChart(){
   var c = lineChart('weightKg', 56, 130, wDisp); if (!c) return '<div class="empty" style="padding:24px 8px">No weigh-ins yet. Log your weight above to start your trend.</div>';
   var avg = [];
-  for (var k = 0; k < 56; k++) { var w = []; for (var j = Math.max(0, k - 6); j <= k; j++) if (c.pts[j].v != null) w.push(c.pts[j].v);
+  for (var k = 0; k < c.span; k++) { var w = []; for (var j = Math.max(0, k - 6); j <= k; j++) if (c.pts[j].v != null) w.push(c.pts[j].v);
     if (w.length >= 2) avg.push({ i: k, v: w.reduce(function(a, b){ return a + b; }, 0) / w.length }); }
   var path = avg.map(function(p, i){ return (i ? 'L' : 'M') + c.X(p.i).toFixed(1) + ' ' + c.Y(p.v).toFixed(1); }).join(' ');
   return '<svg viewBox="0 0 ' + c.W + ' ' + c.H + '" style="width:100%;height:auto;display:block" role="img" aria-label="Weight trend">' +
-    '<line x1="' + c.L + '" y1="' + (c.T + c.ph) + '" x2="' + (c.L + c.pw) + '" y2="' + (c.T + c.ph) + '" stroke="var(--border)"/>' +
-    '<text x="2" y="' + (c.T + 4) + '" font-size="9" fill="var(--muted)">' + c.mx.toFixed(1) + '</text><text x="2" y="' + (c.T + c.ph) + '" font-size="9" fill="var(--muted)">' + c.mn.toFixed(1) + '</text>' +
+    scaleLines(c, 'all') +
     c.vals.map(function(p){ return '<circle cx="' + c.X(p.i).toFixed(1) + '" cy="' + c.Y(p.v).toFixed(1) + '" r="2.2" fill="var(--muted)" opacity=".55"/>'; }).join('') +
     (path ? '<path d="' + path + '" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' : '') + '</svg>';
 }
 function buildMiniChart(field){
-  var c = lineChart(field, 56, 68, field === 'waistCm' ? zDisp : function(v){ return v; }); if (!c || c.vals.length < 2) return '';
+  var c = lineChart(field, 56, 68, function(v){ return v; }); if (!c || c.vals.length < 2) return '';
   var path = c.vals.map(function(p, i){ return (i ? 'L' : 'M') + c.X(p.i).toFixed(1) + ' ' + c.Y(p.v).toFixed(1); }).join(' ');
-  return '<svg viewBox="0 0 ' + c.W + ' ' + c.H + '" style="width:100%;height:auto;display:block"><path d="' + path + '" fill="none" stroke="var(--accent-bright)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+  return '<svg viewBox="0 0 ' + c.W + ' ' + c.H + '" style="width:100%;height:auto;display:block">' + scaleLines(c, 'ends') + '<path d="' + path + '" fill="none" stroke="var(--accent-bright)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
     c.vals.map(function(p){ return '<circle cx="' + c.X(p.i).toFixed(1) + '" cy="' + c.Y(p.v).toFixed(1) + '" r="2" fill="var(--accent-bright)"/>'; }).join('') + '</svg>';
 }
 function buildRoadHtml(){
@@ -80,7 +120,8 @@ function buildVerdict(){
 // ---------- Waist graph (Progress) ----------
 /* Waist is measured on Saturdays. The graph shows it by week (each week's reading, last 12 weeks), by month (monthly
    average, last 12 months) or by year (yearly average), in inches or cm (the switch sets goals.waistUnit, the same
-   setting as on the Goals screen). Fixed scale 28–34 in (71–87 cm), widened if a reading falls outside. */
+   setting as on the Goals screen). Scale: personal (SCALE_BANDS), labels every inch or 2 cm. Each view starts at the
+   first reading and grows to its full length. */
 var WAIST_PER_KEY = 'momentum-waist-period';
 function waistPeriod(){ try { var p = localStorage.getItem(WAIST_PER_KEY); return p === 'month' || p === 'year' ? p : 'week'; } catch(e){ return 'week'; } }
 function waistReadings(){ // [{d, cm}] oldest first
@@ -90,9 +131,12 @@ function waistReadings(){ // [{d, cm}] oldest first
 function waistSeries(per){ // [{label, cm|null}] for the chosen view, oldest first
   var all = waistReadings(), today = todayStr(), out = [], avg = function(a){ return a.length ? a.reduce(function(s, x){ return s + x.cm; }, 0) / a.length : null; };
   var short = function(d, o){ return parseDateStr(d).toLocaleDateString('en-GB', o); };
-  if (per === 'week') for (var k = 11; k >= 0; k--) { var ws = addDays(startOfWeek(today), -7 * k), we = addDays(ws, 6), inW = all.filter(function(x){ return x.d >= ws && x.d <= we; });
+  var first = all.length ? all[0].d : today, t0 = parseDateStr(today), f0 = parseDateStr(first);
+  var nW = Math.min(12, Math.max(2, Math.round((parseDateStr(startOfWeek(today)) - parseDateStr(startOfWeek(first))) / 6048e5) + 1)),
+    nM = Math.min(12, Math.max(2, (t0.getFullYear() - f0.getFullYear()) * 12 + t0.getMonth() - f0.getMonth() + 1));
+  if (per === 'week') for (var k = nW - 1; k >= 0; k--) { var ws = addDays(startOfWeek(today), -7 * k), we = addDays(ws, 6), inW = all.filter(function(x){ return x.d >= ws && x.d <= we; });
     out.push({ label: short(ws, { day: 'numeric', month: 'short' }), cm: inW.length ? inW[inW.length - 1].cm : null }); }
-  else if (per === 'month') { var t = parseDateStr(today); for (var m = 11; m >= 0; m--) { var md = new Date(t.getFullYear(), t.getMonth() - m, 1), key = formatDate(md).slice(0, 7);
+  else if (per === 'month') { var t = parseDateStr(today); for (var m = nM - 1; m >= 0; m--) { var md = new Date(t.getFullYear(), t.getMonth() - m, 1), key = formatDate(md).slice(0, 7);
     out.push({ label: md.toLocaleDateString('en-GB', { month: 'short' }), cm: avg(all.filter(function(x){ return x.d.slice(0, 7) === key; })) }); } }
   else { var y0 = all.length ? +all[0].d.slice(0, 4) : +today.slice(0, 4), y1 = +today.slice(0, 4); for (var y = Math.max(y0, y1 - 9); y <= y1; y++)
     out.push({ label: String(y), cm: avg(all.filter(function(x){ return +x.d.slice(0, 4) === y; })) }); }
@@ -109,9 +153,9 @@ function buildWaistCard(){
   if (last) { var first = pts.length ? pts[0].v : null, lv = pts.length ? pts[pts.length - 1].v : null, d = pts.length > 1 ? lv - first : 0;
     top = '<div class="waist-top"><div><b>' + fmt(zDisp(last.cm)) + '</b><small>Latest, ' + parseDateStr(last.d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + '</small></div>' +
       (pts.length > 1 && Math.abs(d) >= 0.05 ? '<span class="' + (d < 0 ? 'good' : 'bad') + '">' + (d > 0 ? '+' : '−') + Math.abs(d).toFixed(1) + ' ' + u + ' since ' + ser[pts[0].i].label + '</span>' : '') + '</div>'; }
-  // scale: 28–34 in (lines every 0.5 in, labels every inch) or 71–87 cm (lines every cm, labels every 2 cm), widened to fit
-  var lo = u === 'in' ? 28 : 71, hi = u === 'in' ? 34 : 87, gs = u === 'in' ? 0.5 : 1, ls = u === 'in' ? 1 : 2;
-  pts.forEach(function(p){ while (p.v < lo) lo -= ls; while (p.v > hi) hi += ls; });
+  // scale: personal to this user (see SCALE_BANDS); lines every 0.5 in or 1 cm, labels every inch or 2 cm
+  var sc = personalScale('waistCm', zDisp, pts.map(function(p){ return p.v; }), u === 'in' ? 1 : 2) || { lo: u === 'in' ? 28 : 71, hi: u === 'in' ? 34 : 87, step: u === 'in' ? 1 : 2 },
+    lo = sc.lo, hi = sc.hi, gs = sc.step / 2, ls = sc.step;
   var W = 300, H = 190, L = 30, R = 10, T = 10, B = 22, pw = W - L - R, ph = H - T - B, n = ser.length;
   var X = function(i){ return L + (n > 1 ? i / (n - 1) : 0.5) * pw; }, Y = function(v){ return T + (1 - (v - lo) / (hi - lo)) * ph; };
   var grid = '';
@@ -141,10 +185,10 @@ function renderProgress(){
   $('progress-waist').innerHTML = buildWaistCard();
   $('progress-mini-charts').innerHTML = [{f:'skeletalMusclePct', l:'Skeletal muscle %'}, {f:'bodyFatPct', l:'Body fat %'}, {f:'visceralFat', l:'Visceral fat'}, {f:'restingHr', l:'Resting heart rate (bpm)'}].map(function(m){
     var ch = buildMiniChart(m.f); if (!ch) return '';
-    var c = lineChart(m.f, 56, 68, m.f === 'waistCm' ? zDisp : function(v){ return v; }), first = c.vals[0].v, last = c.vals[c.vals.length - 1].v, dp = m.f === 'restingHr' ? 0 : 1, d = last - first;
+    var c = lineChart(m.f, 56, 68, function(v){ return v; }), first = c.vals[0].v, last = c.vals[c.vals.length - 1].v, dp = m.f === 'restingHr' ? 0 : 1, d = last - first;
     if (m.f === 'visceralFat') dp = 0;
-    var good = m.f === 'skeletalMusclePct' ? d > 0 : d < 0, wks = Math.max(1, Math.round((c.vals[c.vals.length - 1].i - c.vals[0].i) / 7));
-    return '<div class="card mini-chart-card"><div class="mc-head"><h3>' + m.l + '</h3><div class="mc-val">' + last.toFixed(dp) + (Math.abs(d) >= Math.pow(10, -dp) ? '<small class="' + (good ? 'good' : 'bad') + '">' + (d > 0 ? '+' : '−') + Math.abs(d).toFixed(dp) + ' in ' + wks + ' wk' + (wks === 1 ? '' : 's') + '</small>' : '<small>steady</small>') + '</div></div>' + ch + '</div>'; }).join('') + readingsLogHtml();
+    var good = m.f === 'skeletalMusclePct' ? d > 0 : d < 0, since = parseDateStr(addDays(c.start, c.vals[0].i)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    return '<div class="card mini-chart-card"><div class="mc-head"><h3>' + m.l + '</h3><div class="mc-val">' + last.toFixed(dp) + (Math.abs(d) >= Math.pow(10, -dp) ? '<small class="' + (good ? 'good' : 'bad') + '">' + (d > 0 ? '+' : '−') + Math.abs(d).toFixed(dp) + ' since ' + since + '</small>' : '<small>steady</small>') + '</div></div>' + ch + '</div>'; }).join('') + readingsLogHtml();
   var today = todayStr(), tw = startOfWeek(today), thisD = datesInRange(tw, weekIdx(today) + 1), lastD = datesInRange(addDays(tw, -7), 7);
   var foodD = thisD.filter(function(d){ return d !== today; }); if (!foodD.length) foodD = thisD;
   var wT = avgWeighinField(thisD, 'weightKg'), wL = avgWeighinField(lastD, 'weightKg'), zT = avgWeighinField(thisD, 'waistCm'), zL = avgWeighinField(lastD, 'waistCm');

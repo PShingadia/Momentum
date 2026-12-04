@@ -14,6 +14,13 @@ Development", for refinements and fixes.
 - After a change: check it (screenshots at phone width, 320–430 px), bump the version (below), commit, push to `main`,
   and tell him to close and reopen the app to get it.
 
+## Built for anyone, not just Pravin
+- Pravin may share the app, so nothing may be fixed to his numbers. Scales, ranges, targets and wording come from
+  the user's own data and settings (units, goal). Chart scales are personal: `SCALE_BANDS` in `js/progress.js`
+  centres each one on the user's early readings, and weight stretches to include their goal.
+- Every change must work for all five goals (Lose weight, Maintain, Build muscle & stay lean, Build muscle / gain,
+  General fitness). Test them all: a local copy with stand-in data, never his account.
+
 ## How it's built
 - No build step: plain scripts share one global scope, loaded in the order at the bottom of `index.html`:
   `js/errors.js` first, then `config.js`, Supabase, `db.js`, `commonfoods.js`, `foodsearch.js`, then `js/core.js` …
