@@ -182,3 +182,8 @@ document.addEventListener('click', function(e){
   confirmDialog('Undo “' + what + '”? It goes back to how it was before ' + changeWhen(g.at).replace(/^Today /, '') + '.', 'Undo').then(function(ok){
     if (ok) { Store.undoGroup(g.group); $('toast-undo').style.display = 'none'; showToast('Undone: ' + what + '.'); } });
 });
+// "Recent changes" buttons elsewhere (e.g. under Saved meals) open Goals & settings at the list
+document.addEventListener('click', function(e){
+  if (!e.target.closest('[data-to-changes]')) return;
+  goToTab('goals'); setTimeout(function(){ $('changes-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+});

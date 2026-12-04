@@ -299,7 +299,8 @@ document.addEventListener('click', function(e){ if (!e.target.closest('.fs-wrap'
 function renderQuickAdd(){ /* favourites now live in the Find a food dropdown */ }
 function renderSavedMeals(){
   var el = $('saved-meals-list'), arr = Object.keys(state.meals).map(function(id){ return Object.assign({ id: id }, state.meals[id]); });
-  if (!arr.length) { el.innerHTML = '<div class="hint">No saved meals yet.</div>'; return; }
+  var toChanges = '<div class="to-changes"><span>Deleted something by mistake?</span><button type="button" class="pill-btn" data-to-changes>Recent changes</button></div>';
+  if (!arr.length) { el.innerHTML = '<div class="hint">No saved meals yet.</div>' + toChanges; return; }
   el.innerHTML = arr.map(function(m){
     var items = m.items || [], cal = items.reduce(function(s, it){ return s + num(it.calories); }, 0), auto = m.auto && m.auto.days && m.auto.days.length, paused = auto && isAway(state.foodDate);
     return '<div class="swipe"><button type="button" class="swipe-del" data-delete-meal="' + escapeHtml(m.id) + '" tabindex="-1">Delete</button><div class="saved-meal-row swipe-row"><div class="name">' + escapeHtml(m.name) + '<div class="sub">' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' · ' + Math.round(cal) + ' kcal' +
@@ -309,6 +310,7 @@ function renderSavedMeals(){
       '<button type="button" class="btn small" data-edit-meal="' + escapeHtml(m.id) + '">Edit</button>' +
       '</div></div></div>';
   }).join('');
+  el.innerHTML += toChanges;
 }
 $('saved-meals-list').addEventListener('click', function(e){
   var lb = e.target.closest('[data-log-meal]');

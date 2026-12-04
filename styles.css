@@ -558,3 +558,4 @@ nav.tabbar svg{width:20px;height:20px}
 .chg-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--border)}
 .chg-row .t{flex:1;min-width:0}.chg-row .t small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .chg-row .btn{flex:none}.chg-row.undone .t{opacity:.55}
+.to-changes{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;color:var(--muted);font-size:13px}
