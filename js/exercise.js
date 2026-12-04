@@ -94,7 +94,7 @@ function startEditExercise(id){
   $('ex-date').value = x.date; $('ex-type').value = x.type; $('ex-duration').value = x.durationMin || ''; $('ex-intensity').value = x.intensity || 'moderate';
   syncTypeSelect(x.type); $('ex-cal').value = x.caloriesBurned || ''; exCalAuto = !x.caloriesBurned; $('ex-notes').value = x.notes && x.notes !== 'From routine' ? x.notes : '';
   state.exSetsRows = (x.sets || []).map(function(s){ return { exercise: s.exercise, weightKg: s.weightKg, reps: s.reps }; }); renderExSetsRows();
-  $('ex-edit-note').hidden = false; document.querySelector('#exercise-form button[type=submit]').textContent = 'Save changes'; $('ex-form-title').textContent = 'Edit session';
+  $('ex-edit-note').hidden = false; document.querySelector('#exercise-form button[type=submit]').textContent = 'Save changes'; $('ex-form-title').textContent = 'Edit session'; foldApply();
   $('exercise-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 // ---- calories burned: estimated from activity, minutes, intensity and your weight (MET × kg × hours) ----
@@ -152,7 +152,7 @@ $('ex-type-sel').addEventListener('change', function(){
 function cancelEditExercise(){
   state.editingExerciseId = null; state.editingVirtual = null;
   $('ex-type').value = ''; $('ex-duration').value = DEFAULT_SESSION_MIN; $('ex-cal').value = ''; exCalAuto = true; $('ex-notes').value = ''; $('ex-date').value = todayStr();
-  $('ex-type').hidden = true; syncTypeSelect(''); state.exSetsRows = []; renderExSetsRows(); updateCalEstimate(); $('ex-edit-note').hidden = true; document.querySelector('#exercise-form button[type=submit]').textContent = 'Add session'; $('ex-form-title').textContent = 'Log a session';
+  $('ex-type').hidden = true; syncTypeSelect(''); state.exSetsRows = []; renderExSetsRows(); updateCalEstimate(); $('ex-edit-note').hidden = true; document.querySelector('#exercise-form button[type=submit]').textContent = 'Add session'; $('ex-form-title').textContent = 'Log a session'; foldApply();
 }
 $('ex-edit-cancel').addEventListener('click', cancelEditExercise);
 $('exercise-form').addEventListener('submit', function(e){

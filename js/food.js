@@ -156,7 +156,7 @@ function clearFoodForm(){
   ['food-desc','food-cal','food-protein','food-carbs','food-fat'].forEach(function(i){ $(i).value = ''; });
   $('food-servings').value = 1; state.foodBase = null; state.editingFoodId = null; state.editingAuto = null; $('food-date').value = state.foodDate; updateFoodFormMode(false);
 }
-function updateFoodFormMode(editing){ $('food-edit-note').hidden = !editing; foodDetailsUi(); }
+function updateFoodFormMode(editing){ $('food-edit-note').hidden = !editing; foodDetailsUi(); foldApply(); }
 $('food-edit-cancel').addEventListener('click', clearFoodForm);
 $('food-edit-del').addEventListener('click', function(){ var id = state.editingRawId; if (!id) return; clearFoodForm(); removeFood(id); });
 $('food-form').addEventListener('submit', function(e){

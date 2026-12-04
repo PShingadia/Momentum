@@ -4,6 +4,7 @@
    card while folded. Tapping the heading row (not its own buttons) or the chevron folds and opens it.
    A card can set data-fold (a fixed name to remember it by; otherwise its heading, minus days and numbers) and
    data-fold-sum (a line shown under the heading while folded). The day lists with ‹ › stay open: they are the screen.
+   A card stays open while you're editing something in it (its .edit-note shows), then goes back to how you left it.
    The app's scripts share one global scope; load order is set in index.html. */
 'use strict';
 var FOLD_KEY = 'momentum-folds';
@@ -43,7 +44,8 @@ function foldApply(){
       b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
       head.appendChild(b);
     }
-    foldSet(card, !!saved[foldName(card, head)]);
+    var editing = card.querySelector('.edit-note:not([hidden])');
+    foldSet(card, !!saved[foldName(card, head)] && !editing);
   });
 }
 document.addEventListener('click', function(e){
