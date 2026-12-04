@@ -350,6 +350,8 @@ $('meal-builder-form').addEventListener('submit', function(e){
   var items = state.mealBuilderRows.filter(function(r){ return r.description && num(r.calories) > 0; }).map(function(r){ return { meal: r.meal || 'breakfast', description: r.description, calories: num(r.calories), protein: num(r.protein), carbs: num(r.carbs), fat: num(r.fat) }; });
   if (!items.length) { showToast('Add at least one item with calories.'); return; }
   var mid = state.editingMealId || slugify(name), old = state.editingMealId ? (state.meals[mid] || {}) : {};
+  // a new meal never overwrites an existing one with the same name: it gets its own id ("usual-breakfast-2")
+  if (!state.editingMealId) for (var k = 2; state.meals[mid]; k++) mid = slugify(name) + '-' + k;
   var doc = { name: name, items: items, createdAt: old.createdAt || new Date().toISOString() };
   if (old.auto) doc.auto = old.auto;
   // an automatic meal changes from today on; past days keep the items they had (see mealItemsOn)
