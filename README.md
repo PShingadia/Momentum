@@ -23,7 +23,9 @@ units and goal (Lose weight, Maintain, Build muscle & stay lean, Build muscle / 
 | `js/errors.js` | Catches anything that breaks and keeps it for ⚙ › App problems (loaded first). |
 | `js/core.js` | Shared state and helpers; routine (sessions, automatic meals, skips, away dates); targets and totals; tabs. |
 | `js/today.js` | Hero card, Today screen, the coaching engine (flags and wins for each goal), skipping and moving sessions. |
-| `js/food.js` | Food log, swipe to edit or delete, Add food (find, scan, favourites, paste a list). |
+| `js/food.js` | Food tab: the day's log (tap to edit, delete, add again, copy a day) and the Add food form (servings, macros, favourites). |
+| `js/gestures.js` | Phone gestures across the app: swipe cards for the previous or next day or week, pull to refresh, drag sheets closed, swipe rows for Delete, Skip, Move or Add again. |
+| `js/findfood.js` | Add food › Find a food (suggestions as you type: your foods, favourites, trip foods, everyday UK foods, Open Food Facts) and Paste a list. |
 | `js/meals.js` | Saved meals: the cards (Log or Skip today, Edit), the editor (Repeats schedule, items picked from food search with an amount, Delete meal), Save as a meal from a day's log. |
 | `js/exercise.js` | Exercise log, sets, calories burned. |
 | `js/progress.js` | Progress › Body & weight: weigh-ins and body readings, verdict, charts (personal scales), waist graph, All readings. |

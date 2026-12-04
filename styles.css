@@ -2540,12 +2540,14 @@ nav.tabbar svg {
   margin-top: 6px;
 }
 .src-r .nm {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .src-r .v {
+  flex: none; /* the grams and % keep their full width, so they line up on the right; a long name is trimmed */
   color: var(--muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

@@ -99,6 +99,21 @@ function seedRows(goalType, today) {
       })
     );
   }
+  // today, a snack with a long name, so Food Insights has to shorten it
+  rows.push({
+    col: 'food',
+    id: 'long-name',
+    data: {
+      date: today,
+      meal: 'snack',
+      description: 'Pepperoni, red onion & jalapeño thin-crust stonebaked pizza (half) - estimate',
+      calories: 450,
+      protein: 18,
+      carbs: 50,
+      fat: 20,
+      loggedAt: today + 'T10:00:00Z'
+    }
+  });
   return rows;
 }
 

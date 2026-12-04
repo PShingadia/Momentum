@@ -282,6 +282,30 @@ test('food insights: each day vs target adds up, leaves today out, and taps thro
   await ctx.close();
 });
 
+test('food insights: long food names are shortened and the grams and % line up', async browser => {
+  const {page, ctx, errors, tab} = await openApp(browser, {width: 320});
+  await tab('insights');
+  await page.click('#ins-periods [data-period=day]');
+  await page.waitForTimeout(300);
+  const r = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.src-r')],
+      card = rows[0].closest('.card').getBoundingClientRect();
+    return {
+      rights: [...new Set(rows.map(x => Math.round(x.querySelector('.v').getBoundingClientRect().right)))],
+      inside: rows.every(x => x.querySelector('.v').getBoundingClientRect().right <= card.right - 8),
+      names: rows.map(x => x.querySelector('.nm').textContent)
+    };
+  });
+  check(r.rights.length === 1 && r.inside, 'every gram and % ends at the same place, inside the card', r.rights);
+  check(
+    r.names.every(n => !/estimate|\(/.test(n)),
+    'names drop "- estimate" and amounts in brackets',
+    r.names
+  );
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
 test('food insights: extra protein counts as on target when building, but as over when losing weight', async browser => {
   for (const [goal, want] of [
     ['recomp', 'ok'],

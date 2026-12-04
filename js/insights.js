@@ -302,6 +302,15 @@ document.addEventListener('click', function (e) {
     window.scrollTo(0, 0);
   }
 });
+/* A food's name for these lists: without "- estimate", and cut at the first comma when what comes before it names the
+   food clearly ("Alpen muesli, no added sugar" → "Alpen muesli"). Foods are still counted by their full name. */
+function shortFood(name) {
+  var n = String(name || '')
+      .replace(/\s*[-–]\s*estimate\s*$/i, '')
+      .trim(),
+    i = n.indexOf(',');
+  return n.length > 24 && i >= 12 ? n.slice(0, i) : n;
+}
 function renderInsights() {
   var el = $('insights-content');
   if (!el) return;
@@ -635,7 +644,7 @@ function renderInsights() {
           var pct = total ? Math.round((o[key] / total) * 100) : 0;
           return (
             '<div class="src-r"><span class="nm">' +
-            escapeHtml(o.name) +
+            escapeHtml(shortFood(o.name)) +
             '</span><span class="v">' +
             Math.round(o[key]) +
             'g · ' +
@@ -665,7 +674,7 @@ function renderInsights() {
       .map(function (o) {
         return (
           '<div class="fx-r"><span class="nm">' +
-          escapeHtml(o.name) +
+          escapeHtml(shortFood(o.name)) +
           (o.count > 1 ? ' <em>×' + o.count + '</em>' : '') +
           '</span><span>' +
           Math.round(o.cal) +
