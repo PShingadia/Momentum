@@ -43,7 +43,8 @@ The scripts are plain JavaScript sharing one global scope, with no build step.
 
 - **Coach tab:** `js/coach.js` (check-in, chat), `js/voice.js` (Listen, Talk), `js/main.js` (Good morning panel).
 - **Today tab:** `js/today.js` (hero, checklist, coaching flags, This week / month / year so far).
-- **Food tab:** `js/food.js`; Saved meals in `js/meals.js`. Schedules and their history are in `js/core.js` (`foodOn`, `mealOn`, `runsOn`).
+- **Food tab:** `js/food.js` (log and form), `js/findfood.js` (Find a food, paste a list), `js/gestures.js` (swipes);
+  Saved meals in `js/meals.js`. Schedules and their history are in `js/core.js` (`foodOn`, `mealOn`, `runsOn`).
 - **Exercise tab:** `js/exercise.js`.
 - **Progress tab:** `js/progress.js` (Body & weight). Chart scales are in `SCALE_BANDS`, the waist graph in
   `buildWaistCard`. Food Insights: `js/insights.js` (`renderInsights`, `insVsTarget`).
