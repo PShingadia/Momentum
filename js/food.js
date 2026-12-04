@@ -299,7 +299,7 @@ document.addEventListener('click', function(e){ if (!e.target.closest('.fs-wrap'
 function renderQuickAdd(){ /* favourites now live in the Find a food dropdown */ }
 function renderSavedMeals(){
   var el = $('saved-meals-list'), arr = Object.keys(state.meals).map(function(id){ return Object.assign({ id: id }, state.meals[id]); });
-  var toChanges = '<div class="to-changes"><span>Deleted something by mistake?</span><button type="button" class="pill-btn" data-to-changes>Recent changes</button></div>';
+  var toChanges = '<div class="to-changes"><button type="button" class="pill-btn" data-to-changes>Restore deleted item</button></div>';
   if (!arr.length) { el.innerHTML = '<div class="hint">No saved meals yet.</div>' + toChanges; return; }
   el.innerHTML = arr.map(function(m){
     var items = m.items || [], cal = items.reduce(function(s, it){ return s + num(it.calories); }, 0), auto = m.auto && m.auto.days && m.auto.days.length, paused = auto && isAway(state.foodDate);
