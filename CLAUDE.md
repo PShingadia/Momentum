@@ -33,6 +33,8 @@ Development", for refinements and fixes.
     id, data). `foodsearch.js` Open Food Facts search and barcodes; `commonfoods.js` everyday UK foods.
 - `sw.js`: **bump `SHELL` (`momentum-shell-vNN`) on every change**, and add any new file to its `CORE` list.
 - There are no automated tests: check changes by hand and with screenshots.
+- Data safety: every delete or overwrite asks first (`confirmDialog`) and can be undone (change history in `db.js`,
+  ⚙ › Recent changes). Keep it that way for anything new.
 
 ## Shared with Milestone
 - The Supabase project and the `docs` table. Milestone writes exercise sessions (`col` `exercise`, `source`

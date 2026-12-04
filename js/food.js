@@ -107,14 +107,20 @@ $('food-list').addEventListener('click', function(e){
   if (del) { removeFood(del.dataset.deleteFood); return; }
   var sw = e.target.closest('.swipe'); if (sw && sw.dataset.justSwiped) return;
   var sm = e.target.closest('[data-skip-meal]');
-  if (sm) { var mid = sm.dataset.skipMeal, d = state.foodDate; addSkip('meal', d, mid); showToast('Skipped for ' + friendlyDate(d).toLowerCase() + '.', function(){ removeSkip('meal', d, mid); }); return; }
+  if (sm) { var mid = sm.dataset.skipMeal, d = state.foodDate, mn = (state.meals[mid] || {}).name || 'this meal';
+    confirmDialog('Remove ' + mn.toLowerCase() + ' from ' + friendlyDate(d).toLowerCase() + '?', 'Remove').then(function(ok){ if (!ok) return;
+      addSkip('meal', d, mid); showToast('Removed for ' + friendlyDate(d).toLowerCase() + '.', function(){ removeSkip('meal', d, mid); }); }); return; }
   var cm = e.target.closest('[data-copy-meal]');
   if (cm) { copyEntriesToToday(foodOn(state.foodDate).filter(function(f){ return f.meal === cm.dataset.copyMeal && !f.auto; })); return; }
   var row = e.target.closest('[data-edit-food]'); if (row) startEditFood(row.dataset.editFood);
 });
 function removeFood(id){
-  if (id.indexOf('a|') === 0) { var p = id.split('|'), key = p[2] + '.' + p[3]; addSkip('item', p[1], key); showToast('Skipped for that day.', function(){ removeSkip('item', p[1], key); }); }
-  else scheduleDelete(id, 'food', 'Entry removed.');
+  var f = foodOn(state.foodDate).filter(function(x){ return x.id === id; })[0] || (state.food || []).filter(function(x){ return x.id === id; })[0], auto = id.indexOf('a|') === 0;
+  var day = f ? friendlyDate(f.date).replace(/^(Today|Yesterday|Tomorrow)$/, function(w){ return w.toLowerCase(); }) : 'that day';
+  confirmDialog((auto ? 'Remove ' : 'Delete ') + (f ? f.description : 'this entry') + ' from ' + day + '?', auto ? 'Remove' : 'Delete').then(function(ok){ if (!ok) return;
+    if (auto) { var p = id.split('|'), key = p[2] + '.' + p[3]; addSkip('item', p[1], key); showToast('Removed for that day.', function(){ removeSkip('item', p[1], key); }); }
+    else scheduleDelete(id, 'food', 'Entry removed.');
+  });
 }
 function showMeals(open){ $('more-meals').hidden = !open; $('meals-toggle').setAttribute('aria-expanded', String(!!open)); $('meals-toggle').classList.toggle('on', !!open); }
 $('meals-toggle').addEventListener('click', function(){ showMeals($('more-meals').hidden); });
@@ -199,7 +205,7 @@ function saveFavourite(f){
 $('food-save-star').addEventListener('click', function(){
   var name = $('food-desc').value.trim(); if (!name) { showToast('Find or type a food first.'); return; }
   var id = slugify(name);
-  if (state.foods[id]) { DB.collection('foods').doc(id).delete(); showToast('Removed from favourites.'); }
+  if (state.foods[id]) { confirmDialog('Remove ' + name + ' from favourites?', 'Remove').then(function(ok){ if (ok) { DB.collection('foods').doc(id).delete(); showToast('Removed from favourites.'); } }); }
   else { var b = state.foodBase, m = servingsVal();
     saveFavourite({ name: name, calories: b ? b.cal : num($('food-cal').value) / m, protein: b ? b.p : num($('food-protein').value) / m, carbs: b ? b.c : num($('food-carbs').value) / m, fat: b ? b.f : num($('food-fat').value) / m }); showToast('Saved to favourites.'); }
   setTimeout(foodDetailsUi, 50);
@@ -278,8 +284,9 @@ function pickFoodSugg(i){ var c = FS.list[i]; if (!c) return;
   $('food-sugg').hidden = true; $('food-desc').blur(); foodDetailsUi(); }
 $('food-desc').addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); if (!$('food-sugg').hidden && FS.list.length) pickFoodSugg(0); else { $('food-sugg').hidden = true; $('food-desc').blur(); foodDetailsUi(); } } });
 document.addEventListener('click', function(e){
-  var u = e.target.closest('[data-fsunfav]'); if (u) { var id = u.dataset.fsunfav, f = state.foods[id]; if (!f) return; DB.collection('foods').doc(id).delete();
-    showToast(f.name + ' removed from favourites.', function(){ DB.collection('foods').doc(id).set(f); }); setTimeout(function(){ showFoodSugg(true); }, 60); return; }
+  var u = e.target.closest('[data-fsunfav]'); if (u) { var id = u.dataset.fsunfav, f = state.foods[id]; if (!f) return;
+    confirmDialog('Remove ' + f.name + ' from favourites?', 'Remove').then(function(ok){ if (!ok) return; DB.collection('foods').doc(id).delete();
+      showToast(f.name + ' removed from favourites.', function(){ DB.collection('foods').doc(id).set(f); }); setTimeout(function(){ showFoodSugg(true); }, 60); }); return; }
   if (e.target.closest('[data-fsown]')) { state.foodBase = null; $('food-sugg').hidden = true; foodDetailsUi(); setTimeout(function(){ $('food-cal').focus(); }, 50); }
 });
 $('food-desc').addEventListener('focus', showFoodSugg);
@@ -323,7 +330,8 @@ $('saved-meals-list').addEventListener('click', function(e){
     showToast(on ? mm.name + ' will no longer log itself.' : mm.name + ' will now log itself every day. Skip it on days you miss it, or set an away period in Goals.'); return; }
   var db2 = e.target.closest('[data-delete-meal]');
   if (db2) { var mid = db2.dataset.deleteMeal, saved = state.meals[mid];
-    DB.collection('meals').doc(mid).delete(); showToast('Meal removed.', function(){ DB.collection('meals').doc(mid).set(saved); }); }
+    confirmDialog('Delete saved meal “' + (saved.name || 'meal') + '”?' + (saved.auto && saved.auto.days && saved.auto.days.length ? ' It stops logging itself and comes off every past day it was logged on.' : ''), 'Delete').then(function(ok){ if (!ok) return;
+      DB.collection('meals').doc(mid).delete(); showToast('Meal deleted.', function(){ DB.collection('meals').doc(mid).set(saved); }); }); }
 });
 function renderMealBuilderRows(){
   $('meal-builder-rows').innerHTML = state.mealBuilderRows.map(function(r, i){

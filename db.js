@@ -58,7 +58,8 @@ var Store = {
     this.cache[col] = this.cache[col] || {};
     if (data === null) delete this.cache[col][id]; else this.cache[col][id] = data;
   },
-  write: function(col, id, data){
+  write: function(col, id, data){ this.track(col, id, data); return this.writeRaw(col, id, data); },
+  writeRaw: function(col, id, data){
     this.apply(col, id, data);
     this.saveCache();
     var q = this.queue().filter(function(o){ return !(o.col === col && o.id === id); });
@@ -95,6 +96,43 @@ var Store = {
     });
   },
 
+  // ---- change history: before anything is changed or deleted, what was there is kept for 30 days, so any change
+  // can be undone (the Undo pop-up, and ⚙ › Recent changes). Writes within 1.5 s of each other are one action
+  // ("group"). Not tracked: the history itself, app problems and coach chat. ----
+  untracked: { changes: 1, errors: 1, coach: 1 },
+  group: null, groupAt: 0,
+  track: function(col, id, data){
+    if (this.untracked[col]) return;
+    var before = (this.cache[col] || {})[id];
+    if (before === undefined && data === null) return;
+    if (before !== undefined && data !== null && JSON.stringify(before) === JSON.stringify(data)) return;
+    var now = Date.now();
+    if (!this.group || now - this.groupAt > 1500) this.group = now.toString(36);
+    this.groupAt = now;
+    this.writeRaw('changes', now.toString(36) + '-' + Math.random().toString(36).slice(2, 7), { at: new Date(now).toISOString(), group: this.group, col: col, id: id,
+      before: before === undefined ? null : clone(before), after: data === null ? null : clone(data) });
+  },
+  changeGroups: function(){ // newest first: [{ group, at, entries, undone }]
+    var by = {}, ch = this.cache.changes || {};
+    Object.keys(ch).forEach(function(k){ var e = Object.assign({ key: k }, ch[k]); (by[e.group] = by[e.group] || []).push(e); });
+    return Object.keys(by).map(function(g){ var es = by[g].sort(function(a, b){ return a.at < b.at ? -1 : 1; });
+      return { group: g, at: es[es.length - 1].at, entries: es, undone: es.every(function(e){ return e.undone; }) }; })
+      .sort(function(a, b){ return a.at < b.at ? 1 : -1; });
+  },
+  // put everything one action changed back as it was (newest first), and mark it undone
+  undoGroup: function(g){
+    var self = this, gr = this.changeGroups().filter(function(x){ return x.group === g; })[0]; if (!gr) return 0;
+    var es = gr.entries.filter(function(e){ return !e.undone; }), at = new Date().toISOString();
+    es.slice().reverse().forEach(function(e){ self.writeRaw(e.col, e.id, e.before); });
+    es.forEach(function(e){ var c = Object.assign({}, e, { undone: at }); delete c.key; self.writeRaw('changes', e.key, c); });
+    return es.length;
+  },
+  lastGroup: function(){ return this.changeGroups().filter(function(x){ return !x.undone; })[0] || null; },
+  pruneChanges: function(){ // keep 30 days, at most 500 changes
+    var self = this, ch = this.cache.changes || {}, cut = new Date(Date.now() - 30 * 864e5).toISOString();
+    Object.keys(ch).sort().reverse().forEach(function(k, i){ if (i >= 500 || ch[k].at < cut) self.writeRaw('changes', k, null); });
+  },
+
   // ---- reads: pull everything for this user ----
   pull: function(){
     var self = this;
@@ -112,7 +150,7 @@ var Store = {
     return get(0).then(function(){
       // local changes that haven't reached the cloud yet win
       self.queue().forEach(function(o){ all[o.col] = all[o.col] || {}; if (o.data === null) delete all[o.col][o.id]; else all[o.col][o.id] = o.data; });
-      self.cache = all; self.saveCache(); self.emit();
+      self.cache = all; self.saveCache(); self.pruneChanges(); self.emit();
       return self.flush();
     }).catch(function(err){
       var offline = navigator.onLine === false || /fetch|network|load failed/i.test(String(err && err.message));
@@ -125,20 +163,21 @@ var Store = {
   exportAll: function(){ return { app: 'Momentum Coach', version: 1, exportedAt: new Date().toISOString(), docs: clone(this.cache) }; },
   importAll: function(obj){
     if (!obj || !obj.docs || typeof obj.docs !== 'object') return Promise.reject(new Error('That file isn’t a Momentum Coach backup.'));
-    var self = this, q = this.queue(), n = 0, at = new Date().toISOString();
+    // each item goes through write(), so the import is in Recent changes and can be undone as one action
+    var self = this, n = 0;
+    this.group = null;
     Object.keys(obj.docs).forEach(function(col){
-      if (!/^[a-z]+$/.test(col)) return;
+      if (!/^[a-z]+$/.test(col) || col === 'changes') return;
       Object.keys(obj.docs[col] || {}).forEach(function(id){
         var d = obj.docs[col][id]; if (!d || typeof d !== 'object') return;
-        self.apply(col, id, d); q.push({ col: col, id: id, data: d, at: at }); n++;
+        self.write(col, id, d); n++;
       });
     });
     // optional: documents the backup says were removed since an earlier import
     Object.keys(obj.deletes || {}).forEach(function(col){
       if (!/^[a-z]+$/.test(col) || !Array.isArray(obj.deletes[col])) return;
-      obj.deletes[col].forEach(function(id){ if (typeof id !== 'string') return; self.apply(col, id, null); q.push({ col: col, id: id, data: null, at: at }); });
+      obj.deletes[col].forEach(function(id){ if (typeof id === 'string') self.write(col, id, null); });
     });
-    this.saveCache(); this.setQueue(q); this.emit();
     return this.flush().then(function(){ return n; });
   }
 };

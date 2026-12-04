@@ -302,10 +302,12 @@ document.addEventListener('submit', function(e){
 // ---------- sessions: skip & move ----------
 function skipSession(id){
   var s = sessionById(id); if (!s) return;
-  if (s.virtual) {
-    addSkip('ex', s.date, s.key, { type: s.type });
-    showToast(s.type + ' skipped on ' + shortDate(s.date) + '.', function(){ removeSkip('ex', s.date, s.key); });
-  } else scheduleDelete(id, 'exercise', s.type + ' removed.');
+  confirmDialog((s.virtual ? 'Skip ' : 'Delete ') + s.type + ' on ' + shortDate(s.date) + '?', s.virtual ? 'Skip' : 'Delete').then(function(ok){ if (!ok) return;
+    if (s.virtual) {
+      addSkip('ex', s.date, s.key, { type: s.type });
+      showToast(s.type + ' skipped on ' + shortDate(s.date) + '.', function(){ removeSkip('ex', s.date, s.key); });
+    } else scheduleDelete(id, 'exercise', s.type + ' removed.');
+  });
 }
 var moveOverlay = null;
 function openMove(id){

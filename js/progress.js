@@ -218,8 +218,10 @@ $('pw-form').addEventListener('submit', function(e){
   var data = Object.assign({}, state.weighins[d] || {}, { date: d, weightKg: +wToKg(w).toFixed(2), loggedAt: new Date().toISOString() });
   [['pw-bodyfat','bodyFatPct'],['pw-visceral','visceralFat'],['pw-muscle','skeletalMusclePct'],['pw-waist','waistCm'],['pw-sleep','sleepHours'],['pw-steps','steps'],['pw-rhr','restingHr']].forEach(function(p){ if ($(p[0]).value) data[p[1]] = p[1] === 'waistCm' ? Math.round(zToCm(num($(p[0]).value)) * 10) / 10 : num($(p[0]).value); });
   if ($('pw-note').value.trim()) data.note = $('pw-note').value.trim();
-  DB.collection('weighins').doc(d).set(data);
-  showToast('Weigh-in saved.');
+  var old = state.weighins[d], save = function(){ DB.collection('weighins').doc(d).set(data); showToast('Weigh-in saved.'); };
+  if (old && !old.deleted && num(old.weightKg) && JSON.stringify(Object.assign({}, old, { loggedAt: 0 })) !== JSON.stringify(Object.assign({}, data, { loggedAt: 0 })))
+    confirmDialog('Replace the readings for ' + friendlyDate(d).replace(/^Today$/, 'today') + '?', 'Replace').then(function(ok){ if (ok) save(); });
+  else save();
 });
 
 // ---------- INSIGHTS: food analytics by day / week / month / year ----------

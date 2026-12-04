@@ -80,10 +80,12 @@ awayCard.addEventListener('click', function(e){
     var f = $('away-from').value, t = $('away-to').value; if (!f || !t || t < f) { showToast('Choose a start and end date.'); return; }
     DB.collection('away').add({ from: f, to: t, label: $('away-label').value.trim() }); showToast('Away dates added. Automatic meals and sessions are paused.'); return;
   }
-  var d = e.target.closest('[data-del-away]'); if (d) DB.collection('away').doc(d.dataset.delAway).delete();
-  var dp = e.target.closest('[data-del-pack]'); if (dp) { var pk = state.foodpacks[dp.dataset.delPack]; if (!pk) return;
-    if (dp.dataset.armed !== '1') { dp.dataset.armed = '1'; dp.textContent = 'Tap again to remove'; return; }
-    DB.collection('foodpacks').doc(dp.dataset.delPack).delete(); showToast((pk.name || 'Trip') + ' foods removed. Anything you already logged stays in your diary.'); }
+  var d = e.target.closest('[data-del-away]'); if (d) { var aw = state.away[d.dataset.delAway] || {}, aid = d.dataset.delAway;
+    confirmDialog('Delete away dates' + (aw.from ? ' ' + shortDate(aw.from) + ' – ' + shortDate(aw.to) : '') + '? Automatic meals and sessions start again on those days.', 'Delete').then(function(ok){
+      if (ok) { DB.collection('away').doc(aid).delete(); showToast('Away dates deleted.'); } }); }
+  var dp = e.target.closest('[data-del-pack]'); if (dp) { var pid = dp.dataset.delPack, pk = state.foodpacks[pid]; if (!pk) return;
+    confirmDialog('Remove ' + (pk.name || 'trip') + ' foods from Find a food? Anything you already logged stays in your diary.', 'Remove').then(function(ok){
+      if (ok) { DB.collection('foodpacks').doc(pid).delete(); showToast((pk.name || 'Trip') + ' foods removed.'); } }); }
 });
 
 // ---------- account ----------
@@ -97,7 +99,9 @@ $('backup-btn').addEventListener('click', function(){ shareOrDownload('momentum-
 $('import-btn').addEventListener('click', function(){ $('import-file').click(); });
 $('import-file').addEventListener('change', function(){
   var f = this.files && this.files[0]; if (!f) return; var input = this;
-  f.text().then(function(t){ return Store.importAll(JSON.parse(t)); }).then(function(n){ showToast('Imported ' + n + ' items. Welcome back!'); goToTab('today'); })
+  f.text().then(function(t){ var o = JSON.parse(t), n = Object.keys((o && o.docs) || {}).reduce(function(s, c){ return s + (c === 'changes' ? 0 : Object.keys(o.docs[c] || {}).length); }, 0);
+    return confirmDialog('Import ' + n + ' item' + (n === 1 ? '' : 's') + ' from this backup? Anything in it replaces what’s in the app now. You can undo it in Recent changes.', 'Import')
+      .then(function(ok){ if (!ok) throw new Error('Import cancelled.'); return Store.importAll(o); }); }).then(function(n){ showToast('Imported ' + n + ' items. Welcome back!'); goToTab('today'); })
     .catch(function(err){ showToast(err && err.message ? err.message : 'Couldn’t read that file.'); }).then(function(){ input.value = ''; });
 });
 $('sync-now').addEventListener('click', function(){ Store.pull().then(function(){ showToast(Store.status === 'synced' ? 'Up to date.' : (Store.statusMsg || 'Sync attempted.')); }); });
@@ -145,5 +149,36 @@ document.addEventListener('click', function(e){
   if (e.target.closest('#err-view')) { var b = $('err-list'); b.hidden = !b.hidden; $('err-view').textContent = b.hidden ? 'View' : 'Hide'; renderErrors(); return; }
   if (e.target.closest('#err-copy')) { var t = 'App problems from my phone:\n' + errorList().slice(0, 15).map(function(r){ return '- ' + r.at + ' ' + r.app + ' v' + (r.version || '') + ': ' + r.message + (r.source ? ' @ ' + r.source : '') + (r.page ? ' [' + r.page + ']' : '') + (r.stack ? '\n    ' + r.stack.split('\n').slice(0, 3).join(' | ') : ''); }).join('\n');
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function(){ showToast('Copied. Paste it into your chat with Claude.'); }).catch(function(){ showToast('Couldn’t copy; take a screenshot instead.'); }); return; }
-  if (e.target.closest('#err-clear')) { Object.keys(Store.cache.errors || {}).forEach(function(id){ DB.collection('errors').doc(id).delete(); }); if (window.ErrorLog) window.ErrorLog.clear(); renderErrors(); showToast('Cleared.'); }
+  if (e.target.closest('#err-clear')) { confirmDialog('Clear the list of app problems?', 'Clear').then(function(ok){ if (!ok) return; Object.keys(Store.cache.errors || {}).forEach(function(id){ DB.collection('errors').doc(id).delete(); }); if (window.ErrorLog) window.ErrorLog.clear(); renderErrors(); showToast('Cleared.'); }); }
+});
+
+// ---------- Recent changes (⚙): undo anything from the last 30 days (history kept by db.js) ----------
+var CHANGE_NAMES = { food: 'food', exercise: 'session', weighins: 'weigh-in', meals: 'saved meal', foods: 'favourite', goals: 'goals', plan: 'weekly routine', away: 'away dates', foodpacks: 'trip foods', skips: '' };
+function describeChange(e){
+  var d = e.after || e.before || {}, day = d.date ? ' (' + shortDate(d.date) + ')' : '';
+  if (e.col === 'skips') { var what = d.type || (d.kind === 'meal' ? ((state.meals[d.key] || {}).name || 'automatic meal') : d.kind === 'item' ? 'automatic meal item' : 'session');
+    return (e.after ? 'Removed ' : 'Brought back ') + what.toLowerCase() + ' on ' + shortDate(d.date); }
+  if (e.col === 'goals') return 'Changed goals';
+  if (e.col === 'plan') return 'Changed weekly routine';
+  var name = d.name || d.description || d.type || d.label || (e.col === 'weighins' ? 'weigh-in' + day : ''), kind = CHANGE_NAMES[e.col] || e.col;
+  return (!e.before ? 'Added ' : !e.after ? 'Deleted ' : 'Changed ') + (e.col === 'weighins' ? name : kind + ': ' + name + (e.col === 'food' || e.col === 'exercise' ? day : ''));
+}
+function changeWhen(at){ var d = new Date(at), ds = formatDate(d), t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return (ds === todayStr() ? 'Today' : ds === addDays(todayStr(), -1) ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })) + ' ' + t; }
+function renderChanges(){
+  var el = $('changes-list'); if (!el) return;
+  var gs = Store.changeGroups().slice(0, 25);
+  if (!gs.length) { el.innerHTML = '<div class="hint">No changes yet.</div>'; return; }
+  var last = Store.lastGroup();
+  el.innerHTML = (last ? '<button type="button" class="btn block" data-undo-group="' + last.group + '" style="margin-bottom:6px">Undo last change</button>' : '') +
+    gs.map(function(g){ var first = describeChange(g.entries[0]), more = g.entries.length - 1;
+      return '<div class="chg-row' + (g.undone ? ' undone' : '') + '"><div class="t">' + escapeHtml(first) + (more ? ' and ' + more + ' more' : '') + '<small>' + changeWhen(g.at) + (g.undone ? ' · undone' : '') + '</small></div>' +
+        (g.undone ? '' : '<button type="button" class="btn small" data-undo-group="' + g.group + '">Undo</button>') + '</div>'; }).join('');
+}
+document.addEventListener('click', function(e){
+  var b = e.target.closest('[data-undo-group]'); if (!b) return;
+  var g = Store.changeGroups().filter(function(x){ return x.group === b.dataset.undoGroup; })[0]; if (!g) return;
+  var what = describeChange(g.entries[0]) + (g.entries.length > 1 ? ' and ' + (g.entries.length - 1) + ' more' : '');
+  confirmDialog('Undo “' + what + '”? It goes back to how it was before ' + changeWhen(g.at).replace(/^Today /, '') + '.', 'Undo').then(function(ok){
+    if (ok) { Store.undoGroup(g.group); $('toast-undo').style.display = 'none'; showToast('Undone: ' + what + '.'); } });
 });

@@ -17,7 +17,7 @@ units and goal (Lose weight, Maintain, Build muscle & stay lean, Build muscle / 
 | `sw.js` | Service worker: opens without signal, fetches updates. **Bump `SHELL` on every change**; list new files in `CORE`. |
 | `manifest.webmanifest`, `*.png` | Home-screen name and icons. |
 | `config.js` | The Supabase project address and public key (data is protected by sign-in and row security). |
-| `db.js` | Data layer: a local copy on the phone, synced to Supabase table `docs` (user_id, col, id, data); writes queue offline. |
+| `db.js` | Data layer: a local copy on the phone, synced to Supabase table `docs` (user_id, col, id, data); writes queue offline; the change history behind Undo. |
 | `foodsearch.js` | Open Food Facts search and barcode scanning. |
 | `commonfoods.js` | Everyday UK foods with typical portions. |
 | `js/errors.js` | Catches anything that breaks and keeps it for ⚙ › App problems (loaded first). |
@@ -51,6 +51,10 @@ The scripts are plain JavaScript sharing one global scope, with no build step.
   widened if a reading falls outside. Charts start at the first reading and grow to their full length.
 - **Coaching by goal:** calorie warnings for Lose, Maintain and General fitness; carb and under-eating nudges and the
   Saturday waist check for the two build goals; the weekly verdict compares the 2-week weight trend with the goal.
+- **Safety net:** `db.js` keeps what was there before every add, change or delete for 30 days (collection
+  `changes`; writes within 1.5 s are one action). Any pop-up after a change offers Undo, ⚙ › Recent changes lists
+  them with Undo, and `confirmDialog()` (in `js/core.js`) asks "Are you sure?" before anything is deleted or replaced.
+  New delete or overwrite buttons must use `confirmDialog()`.
 - **The coach function** is shared with Milestone. Its only copy is in the Milestone repository
   (`supabase/functions/coach/index.ts`).
 

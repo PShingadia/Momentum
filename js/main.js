@@ -4,7 +4,7 @@
 // ---------- render all ----------
 function renderAll(){
   if (!state.ready) { renderToday(); return; }
-  renderToday(); renderFood(); renderExercise(); renderPlan(); renderProgress(); renderQuickAdd(); renderFoodSuggestions(); renderSavedMeals(); renderAway(); try { renderErrors(); } catch (e) {} renderCoachSheet(); renderCoachTab(); renderMorning();
+  renderToday(); renderFood(); renderExercise(); renderPlan(); renderProgress(); renderQuickAdd(); renderFoodSuggestions(); renderSavedMeals(); renderAway(); renderChanges(); try { renderErrors(); } catch (e) {} renderCoachSheet(); renderCoachTab(); renderMorning();
   if ($('view-insights').classList.contains('active')) renderInsights();
 }
 
@@ -78,7 +78,7 @@ function attach(){
   DB.collection('food').orderBy('date', 'desc').onSnapshot(function(s){ state.food = s.docs.map(function(d){ return Object.assign(d.data(), { id: d.id }); }); scheduleRender(); });
   DB.collection('exercise').orderBy('date', 'desc').onSnapshot(function(s){ state.exercise = s.docs.map(function(d){ return Object.assign(d.data(), { id: d.id }); }); scheduleRender(); });
   function mapCol(name, key){ DB.collection(name).onSnapshot(function(s){ var m = {}; s.docs.forEach(function(d){ m[d.id] = d.data(); }); state[key] = m; scheduleRender(); }); }
-  mapCol('weighins', 'weighins'); mapCol('foods', 'foods'); mapCol('meals', 'meals'); mapCol('skips', 'skips'); mapCol('away', 'away'); mapCol('coach', 'coach'); mapCol('foodpacks', 'foodpacks');
+  mapCol('weighins', 'weighins'); mapCol('foods', 'foods'); mapCol('meals', 'meals'); mapCol('skips', 'skips'); mapCol('away', 'away'); mapCol('coach', 'coach'); mapCol('foodpacks', 'foodpacks'); mapCol('changes', 'changes');
   state.ready = true; scheduleRender();
 }
 

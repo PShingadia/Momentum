@@ -53,13 +53,28 @@ function wTxt(kg, d){ return wDisp(kg).toFixed(d == null ? 1 : d) + ' ' + wUnit(
 
 // ---------- toast ----------
 var toastTimer = null, toastUndoFn = null;
+/* The pop-up after an action. Any action that changed data gets Undo (from the change history, Store.undoGroup) even
+   if the caller didn't pass one; Undo stays 8 seconds. */
 function showToast(msg, onUndo, label){
+  if (!onUndo && Store.group && Date.now() - Store.groupAt < 1000) { var g = Store.group; onUndo = function(){ Store.undoGroup(g); showToast('Undone.'); }; }
   $('toast-msg').textContent = msg;
   $('toast-undo').style.display = onUndo ? '' : 'none'; $('toast-undo').textContent = label || 'Undo';
   $('toast').hidden = false; toastUndoFn = onUndo || null;
-  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ $('toast').hidden = true; toastUndoFn = null; }, label ? 8000 : 5000);
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ $('toast').hidden = true; toastUndoFn = null; }, onUndo ? 8000 : 5000);
 }
 $('toast-undo').addEventListener('click', function(){ clearTimeout(toastTimer); $('toast').hidden = true; if (toastUndoFn) toastUndoFn(); toastUndoFn = null; });
+
+/* "Are you sure?" before anything is deleted or replaced. Resolves true when confirmed. */
+function confirmDialog(msg, okLabel){
+  return new Promise(function(done){
+    var ov = document.createElement('div'); ov.className = 'overlay confirm-ov';
+    ov.innerHTML = '<div class="sheet confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-msg"><p id="cf-msg">' + escapeHtml(msg) + '</p>' +
+      '<div class="confirm-btns"><button type="button" class="btn" data-cf="0">Cancel</button><button type="button" class="btn danger-solid" data-cf="1">' + escapeHtml(okLabel || 'Delete') + '</button></div></div>';
+    function close(ok){ ov.remove(); done(ok); }
+    ov.addEventListener('click', function(e){ var b = e.target.closest('[data-cf]'); if (b) close(b.dataset.cf === '1'); else if (e.target === ov) close(false); });
+    document.body.appendChild(ov); ov.querySelector('[data-cf="0"]').focus();
+  });
+}
 
 // ---------- icons ----------
 var ICONS = {
