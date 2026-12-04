@@ -388,6 +388,14 @@ nav.tabbar svg{width:20px;height:20px}
 .ins-col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}
 .ins-bar{width:100%;max-width:34px;border-radius:6px 6px 2px 2px;background:var(--good);min-height:2px}
 .ins-bar.none{background:var(--border)}.ins-bar.under{background:var(--warn)}.ins-bar.over{background:var(--energy)}
+.ins-val{font-size:10px;font-weight:700;color:var(--good);margin-bottom:3px;white-space:nowrap;font-variant-numeric:tabular-nums}.ins-val.under{color:var(--warn)}.ins-val.over{color:var(--energy)}
+.vt-chart{margin:12px 0 6px}.vt-plot{position:relative;height:170px;display:flex;gap:3px;margin:20px 0}.vt-col{flex:1;min-width:0;position:relative}.vt-col[data-ins-day]{cursor:pointer}
+.vt-bar{position:absolute;left:12%;right:12%;max-width:34px;margin:0 auto;border-radius:4px;background:var(--good)}.vt-bar.under{background:var(--warn)}.vt-bar.over{background:var(--energy)}.vt-bar.sofar{opacity:.4}
+.vt-bar .ins-val{position:absolute;left:50%;transform:translateX(-50%);bottom:100%;margin:0 0 3px}.vt-bar .ins-val.dn{bottom:auto;top:100%;margin:3px 0 0}
+.vt-zero{position:absolute;left:0;right:0;border-top:2px dashed rgba(198,244,50,.7);z-index:2;pointer-events:none}
+.vt-xs{display:flex;gap:3px;font-size:11px;color:var(--muted)}.vt-xs span{flex:1;min-width:0;text-align:center;white-space:nowrap}.ins-legend .lg.tl{height:0;width:14px;border-top:2px dashed rgba(198,244,50,.9);border-radius:0;background:none}
+.vt-seg{grid-template-columns:repeat(4,minmax(0,1fr));margin:2px 0 12px}.vt-seg button{font-size:12px}.vt-sum{font-size:14px;line-height:1.4}.vt-sum b{font-weight:700}.vt-sum span{display:block;color:var(--muted);font-size:12.5px}.vt-sum.under b:last-of-type{color:var(--warn)}.vt-sum.over b:last-of-type{color:var(--energy)}.vt-sum b:last-of-type{color:var(--good)}
+.ins-note{font-size:12.5px;color:var(--muted);margin:-4px 0 10px;line-height:1.4}
 .ins-x{position:absolute;bottom:-18px;font-size:11px;color:var(--muted);white-space:nowrap}
 .ins-target{position:absolute;left:0;right:0;border-top:2px dashed rgba(198,244,50,.7);z-index:2;pointer-events:none}
 .ins-target span{position:absolute;right:0;top:-18px;font-size:11px;color:var(--accent);background:var(--surface);padding:0 4px}
