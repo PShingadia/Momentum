@@ -212,9 +212,9 @@ details.more summary{cursor:pointer;color:var(--muted);font-weight:600;font-size
 .wk-top{flex-wrap:wrap!important}.wk-top h2{order:1}.wk-top .fold-btn{order:2}
 .wkseg{order:3;flex:1 0 100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;background:var(--surface-2);border-radius:12px;padding:3px;margin-top:4px}.card.folded .wkseg{display:none}
 .wkseg button{border:0;background:none;color:var(--muted);font:700 13px var(--font-body);padding:8px 0;min-height:36px;border-radius:9px;cursor:pointer;text-align:center;white-space:nowrap}.wkseg button.on{background:var(--surface);color:var(--fg);box-shadow:inset 0 0 0 1.5px var(--accent)}
-.rl-wrap{overflow-x:auto;margin:0 -4px}.rl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.rl th{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;text-align:right;padding:6px 6px;border-bottom:1px solid var(--border)}
-.rl td{text-align:right;padding:9px 6px;border-bottom:1px solid var(--border)}.rl th:first-child,.rl td:first-child{text-align:left;font-weight:600}.rl tr[data-rl]{cursor:pointer}.rl .muted{color:var(--muted)}
+.rl-wrap{overflow-x:auto;margin:0 -6px}.rl{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rl th{font-size:10px;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);font-weight:600;text-align:right;padding:6px 3px;border-bottom:1px solid var(--border)}
+.rl td{text-align:right;padding:9px 3px;border-bottom:1px solid var(--border)}.rl th:first-child,.rl td:first-child{text-align:left;font-weight:600}.rl tr[data-rl],.rl tr[data-rl-open]{cursor:pointer}.rl td small{display:block;font-weight:500;font-size:11px;color:var(--muted)}.rl tr.rl-more td{text-align:left;border:0;padding-top:12px}.rl-seg{margin:0 0 10px}.rl-back{margin:0 0 10px}.rl .muted{color:var(--muted)}
 .wk-head{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:var(--surface-2);margin-bottom:10px}
 .wk-big{font:800 32px var(--font-display);line-height:1;white-space:nowrap;text-align:center;min-width:92px}.wk-big small{display:block;font:600 11px var(--font-body);color:var(--muted);margin-top:3px;letter-spacing:.06em}
 .wk-head b{display:block;font-size:14.5px}.wk-head span{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}

@@ -189,17 +189,44 @@ function dayTargetsFor(d){
   return { cal: (rest ? Math.max(0, num(g.targetCalories) - 200) : num(g.targetCalories)) + extra, p: num(g.targetProtein),
     c: (rest ? Math.max(0, num(g.targetCarbs) - 50) : num(g.targetCarbs)) + Math.round(extra / 4), f: num(g.targetFat), rest: rest, burned: burned, extra: extra };
 }
+/* All readings: Day (every weigh-in), Month or Year (averages of the readings in each, with how many).
+   Tap a month to see its days, a year to see its months. The chosen view is remembered on the phone. */
+var RL_PER_KEY = 'momentum-readings-period', RL = { filter: null };
+function rlPer(){ try { var p = localStorage.getItem(RL_PER_KEY); return /^(day|month|year)$/.test(p) ? p : 'day'; } catch (e) { return 'day'; } }
 function readingsLogHtml(){
   var ds = Object.keys(state.weighins).filter(function(d){ var w = state.weighins[d]; return w && !w.deleted && (num(w.weightKg) || num(w.bodyFatPct) || num(w.restingHr) || num(w.waistCm)); }).sort().reverse();
   if (!ds.length) return '';
-  var lim = state.readingsAll ? ds.length : 14, f = function(v, dp){ return num(v) ? (+num(v)).toFixed(dp) : '<span class="muted">–</span>'; };
-  return '<div class="card"><h2>All readings</h2><div class="subhead" style="margin:-6px 0 10px">Every weigh-in you’ve logged, newest first. Tap a row to edit it.</div><div class="rl-wrap"><table class="rl"><thead><tr><th>Date</th><th>Weight</th><th>Fat %</th><th>Visc.</th><th>Muscle %</th><th>RHR</th><th>Waist</th></tr></thead><tbody>' +
-    ds.slice(0, lim).map(function(d){ var w = state.weighins[d];
-      return '<tr data-rl="' + d + '"><td>' + parseDateStr(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + '</td><td>' + (num(w.weightKg) ? wDisp(num(w.weightKg)).toFixed(1) : '<span class="muted">–</span>') + '</td><td>' + f(w.bodyFatPct, 1) + '</td><td>' + f(w.visceralFat, 0) + '</td><td>' + f(w.skeletalMusclePct, 1) + '</td><td>' + f(w.restingHr, 0) + '</td><td>' + (num(w.waistCm) ? zDisp(num(w.waistCm)).toFixed(1) : '<span class="muted">–</span>') + '</td></tr>'; }).join('') +
-    '</tbody></table></div>' + (ds.length > lim ? '<button type="button" class="btn small" data-rl-all style="margin-top:10px">Show all ' + ds.length + '</button>' : '') + '</div>';
+  var per = rlPer(), flt = RL.filter, dash = '<span class="muted">–</span>';
+  if (flt) ds = ds.filter(function(d){ return d.indexOf(flt) === 0; });
+  var f = function(v, dp){ return v ? (+v).toFixed(dp) : dash; };
+  // one row's numbers: a single weigh-in, or the average of each field over the readings that have it
+  function avg(days){ var o = {}; ['weightKg', 'bodyFatPct', 'visceralFat', 'skeletalMusclePct', 'restingHr', 'waistCm'].forEach(function(k){
+      var v = days.map(function(d){ return num(state.weighins[d][k]); }).filter(Boolean); o[k] = v.length ? v.reduce(function(a, b){ return a + b; }, 0) / v.length : 0; }); return o; }
+  function cells(o, many){ return '<td>' + (o.weightKg ? wDisp(o.weightKg).toFixed(1) : dash) + '</td><td>' + f(o.bodyFatPct, 1) + '</td><td>' + f(o.visceralFat, many ? 1 : 0) + '</td><td>' + f(o.skeletalMusclePct, 1) + '</td><td>' + f(o.restingHr, 0) + '</td><td>' + (o.waistCm ? zDisp(o.waistCm).toFixed(1) : dash) + '</td>'; }
+  var rows, sub;
+  if (per === 'day') {
+    var lim = state.readingsAll || flt ? ds.length : 14;
+    sub = 'Every weigh-in, newest first. Tap a row to edit it.';
+    rows = ds.slice(0, lim).map(function(d){ return '<tr data-rl="' + d + '"><td>' + parseDateStr(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + '</td>' + cells(avg([d]), false) + '</tr>'; }).join('');
+    if (ds.length > lim) rows += '<tr class="rl-more"><td colspan="7"><button type="button" class="btn small" data-rl-all>Show all ' + ds.length + '</button></td></tr>';
+  } else {
+    var n = per === 'month' ? 7 : 4, groups = {};
+    ds.forEach(function(d){ (groups[d.slice(0, n)] = groups[d.slice(0, n)] || []).push(d); });
+    sub = per === 'month' ? 'Monthly averages, newest first. Tap a month to see its days.' : 'Yearly averages. Tap a year to see its months.';
+    rows = Object.keys(groups).sort().reverse().map(function(k){ var days = groups[k];
+      var label = per === 'month' ? parseDateStr(k + '-01').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : k;
+      return '<tr data-rl-open="' + k + '"><td>' + label + '<small>' + days.length + ' reading' + (days.length === 1 ? '' : 's') + '</small></td>' + cells(avg(days), true) + '</tr>'; }).join('');
+  }
+  var back = flt ? '<button type="button" class="btn small rl-back" data-rl-back>‹ ' + (flt.length === 7 ? parseDateStr(flt + '-01').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) + ' · all months' : flt + ' · all years') + '</button>' : '';
+  var seg = '<div class="wkseg rl-seg">' + ['day', 'month', 'year'].map(function(p){ return '<button type="button" data-rl-per="' + p + '"' + (p === per ? ' class="on"' : '') + '>' + p.charAt(0).toUpperCase() + p.slice(1) + '</button>'; }).join('') + '</div>';
+  return '<div class="card"><h2>All readings</h2>' + seg + back + '<div class="subhead" style="margin:0 0 8px">' + sub + '</div><div class="rl-wrap"><table class="rl"><thead><tr><th>' + (per === 'day' ? 'Date' : per === 'month' ? 'Month' : 'Year') + '</th><th>Weight</th><th>Fat %</th><th>Visc.</th><th>Muscle %</th><th>RHR</th><th>Waist</th></tr></thead><tbody>' +
+    rows + '</tbody></table></div></div>';
 }
 document.addEventListener('click', function(e){
   if (e.target.closest('[data-rl-all]')) { state.readingsAll = true; renderProgress(); return; }
+  var rp = e.target.closest('[data-rl-per]'); if (rp) { try { localStorage.setItem(RL_PER_KEY, rp.dataset.rlPer); } catch (_) {} RL.filter = null; renderProgress(); return; }
+  var ro = e.target.closest('tr[data-rl-open]'); if (ro) { var k = ro.dataset.rlOpen; RL.filter = k; try { localStorage.setItem(RL_PER_KEY, k.length === 7 ? 'day' : 'month'); } catch (_) {} renderProgress(); return; }
+  if (e.target.closest('[data-rl-back]')) { var up = RL.filter.length === 7 ? 'month' : 'year'; RL.filter = null; try { localStorage.setItem(RL_PER_KEY, up); } catch (_) {} renderProgress(); return; }
   var r = e.target.closest('tr[data-rl]'); if (r) { $('pw-date').value = r.dataset.rl; prefillWeighin(); $('pw-form').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   var p = e.target.closest('[data-wkp]'); if (p) { try { localStorage.setItem('momentum-wk-period', p.dataset.wkp); } catch(_){} renderToday(); }
 });
