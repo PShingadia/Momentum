@@ -4,9 +4,9 @@
 // ---------- FOOD ----------
 function renderFood(){
   $('food-day-label').textContent = friendlyDate(state.foodDate);
-  // only shown when the log is on another day, so food isn't added to the wrong day by mistake
-  var fd = friendlyDate(state.foodDate);
-  $('add-to-label').hidden = state.foodDate === todayStr(); $('add-to-label').innerHTML = '<span class="add-to-w">Adding to </span><span class="add-to-d">' + escapeHtml(/^(Yesterday|Tomorrow)$/.test(fd) ? fd.toLowerCase() : fd) + '</span>';
+  // which day new food goes to: quiet for today, a green chip on any other day so it isn't added there by mistake
+  var fd = friendlyDate(state.foodDate), other = state.foodDate !== todayStr();
+  $('add-to-label').classList.toggle('other', other); $('add-to-label').innerHTML = '<span class="add-to-w">Adding to </span><span class="add-to-d">' + escapeHtml(/^(Today|Yesterday|Tomorrow)$/.test(fd) ? fd.toLowerCase() : fd) + '</span>';
   var el = $('food-list'); if (!state.ready) { el.innerHTML = '<div class="loading-note">Loading…</div>'; return; }
   var entries = foodOn(state.foodDate), notToday = state.foodDate !== todayStr(), tg = state.goals ? dayTargetsFor(state.foodDate) : null;
   var totals = { cal: 0, p: 0, c: 0, f: 0 };
