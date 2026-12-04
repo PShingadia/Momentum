@@ -1,4 +1,4 @@
-/* Momentum Coach · progress.js: Progress (weigh-ins, body readings, charts) and Insights.
+/* Momentum Coach · progress.js: Progress (weigh-ins, body readings, charts) and Food Insights (everything there is built from the food log).
    The app's scripts share one global scope; load order is set in index.html (core first, main last). */
 'use strict';
 // ---------- PROGRESS ----------
