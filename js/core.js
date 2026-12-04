@@ -270,28 +270,6 @@ function periodSoFarHtml(today){
     (remDays ? (Math.abs(run / remDays) <= 500 ? ' To finish the ' + per + ' on target, aim for about <b>' + fmt((remTg - run) / remDays) + ' kcal</b> a day on the ' + remDays + ' day' + (remDays === 1 ? '' : 's') + ' left.'
       : ' That’s too much to make up safely, so just hit each day’s target from here.') : '') + '</p></div>';
 }
-function weekSoFarHtml(today){
-  var ws = startOfWeek(today), rows = [], eat = 0, tgt = 0, run = 0, prot = 0, logged = 0, fmt = function(n){ return Math.round(n).toLocaleString('en-GB'); };
-  for (var i = 0; i < 7; i++) { var d = addDays(ws, i); if (d > today) break;
-    var t = dayTotalsFor(d), g = dayTargetsFor(d), dn = parseDateStr(d).toLocaleDateString('en-GB', { weekday: 'short' });
-    if (!t.n) { rows.push({ d: dn, none: true, today: d === today }); continue; }
-    var diff = t.cal - g.cal; eat += t.cal; tgt += g.cal; run += diff; prot += t.p; logged++;
-    rows.push({ d: dn, eat: t.cal, tg: g.cal, diff: diff, run: run, today: d === today }); }
-  if (!logged || !(tgt > 0)) return '';
-  var remTg = 0, remDays = 0; for (var j = 0; j < 7; j++) { var dd = addDays(ws, j); if (dd > today) { remTg += dayTargetsFor(dd).cal; remDays++; } }
-  var tol = Math.max(150, tgt * 0.03), state_ = Math.abs(run) <= tol ? 'on' : run < 0 ? 'under' : 'over';
-  var sign = function(n){ return (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n)); };
-  var head = state_ === 'on' ? 'On track for the week' : run < 0 ? 'Under for the week so far' : 'Over for the week so far';
-  var html = '<div class="card wk-card"><h2>This week so far</h2><div class="subhead" style="margin:-6px 0 12px">' + parseDateStr(ws).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ' – ' +
-    parseDateStr(addDays(ws, 6)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ' · days add up as you go</div>' +
-    '<div class="wk-head ' + state_ + '"><div class="wk-big">' + sign(run) + '<small>kcal</small></div><div><b>' + head + '</b><span>' + fmt(eat) + ' eaten of ' + fmt(tgt) + ' target · ' + logged + ' day' + (logged === 1 ? '' : 's') + '</span></div></div>' +
-    '<div class="wk-table"><div class="wk-row wk-th"><span>Day</span><span>Eaten</span><span>Target</span><span>Day</span><span>Running</span></div>' +
-    rows.map(function(r){ return r.none ? '<div class="wk-row muted"><span>' + r.d + (r.today ? ' (today)' : '') + '</span><span class="wk-none">Nothing logged</span></div>'
-      : '<div class="wk-row' + (r.today ? ' today' : '') + '"><span>' + r.d + (r.today ? ' <em>so far</em>' : '') + '</span><span>' + fmt(r.eat) + '</span><span>' + fmt(r.tg) + '</span><span class="' + (r.diff < -tol / 2 ? 'u' : r.diff > tol / 2 ? 'o' : 'k') + '">' + sign(r.diff) + '</span><span class="run ' + (Math.abs(r.run) <= tol ? 'k' : r.run < 0 ? 'u' : 'o') + '">' + sign(r.run) + '</span></div>'; }).join('') + '</div>' +
-    '<p class="hint" style="margin:10px 0 0">Protein: ' + fmt(prot / logged) + ' g a day on average (target ' + fmt(num((state.goals || {}).targetProtein)) + ' g).' +
-    (remDays ? ' To finish the week on target, aim for about <b>' + fmt((remTg - run) / remDays) + ' kcal</b> a day on the ' + remDays + ' day' + (remDays === 1 ? '' : 's') + ' left.' : '') + '</p></div>';
-  return html;
-}
 function dayTotalsFor(d){
   var items = foodOn(d), meals = {};
   items.forEach(function(f){ meals[f.meal] = 1; });

@@ -26,10 +26,11 @@ units and goal (Lose weight, Maintain, Build muscle & stay lean, Build muscle / 
 | `js/food.js` | Food log, swipe to edit or delete, Add food (find, scan, favourites, paste a list). |
 | `js/meals.js` | Saved meals: the cards (Log or Skip today, Edit), the editor (Repeats schedule, items picked from food search with an amount, Delete meal), Save as a meal from a day's log. |
 | `js/exercise.js` | Exercise log, sets, calories burned. |
-| `js/progress.js` | Weigh-ins and body readings, verdict, charts (personal scales), waist graph, insights. |
+| `js/progress.js` | Weigh-ins and body readings, verdict, charts (personal scales), waist graph, Food Insights (including Each day vs target). |
 | `js/goals.js` | Goals and suggested targets, away dates and trip foods, account. |
 | `js/coach.js` | The AI coach (via the Supabase function `coach`), read-aloud and talk mode. |
-| `js/fold.js` | Folds any card to one line and remembers it on the phone (`data-fold-sum` sets the folded line). |
+| `js/fold.js` | Folds any card to one line and remembers it on the phone (`data-fold-sum` sets the folded line); a card stays open while you edit in it. |
+| `js/tips.js` | One-time tips for easy-to-miss things, one at a time per tab, in a bar above the tab bar (add a tip in `TIPS`). |
 | `js/main.js` | Renders everything, the morning check, the sign-in gate, start-up (loaded last). |
 
 The scripts are plain JavaScript sharing one global scope, with no build step.
@@ -64,6 +65,13 @@ The scripts are plain JavaScript sharing one global scope, with no build step.
 
 ## Checking a change
 
-There are no automated tests. Run the app locally with stand-in data (never a real account), open every tab for all
-five goals at 320 and 430 px wide, and check for errors and layout. Then bump `SHELL` in `sw.js`, commit and push to
-`main`. Phones pick up the new version when the app is closed and reopened.
+Run the checks: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` (about a minute). They open the
+real app in a headless browser at phone size with a stand-in Supabase and made-up data (`tests/fakes.js`, never a
+real account) and check what a person would see and do: every tab for all five goals, adding, editing, moving and
+deleting food (with Undo), folding, All readings, Food Insights totals, exercise, tips, and a 320 px phone.
+`npm test -- insights` runs only matching tests. Add a check for anything new.
+
+The `tests/` folder and `package.json` are for checking only: the app never loads them and phones never download them.
+
+Then bump `SHELL` in `sw.js`, commit and push to `main`. Phones pick up the new version when the app is closed and
+reopened.

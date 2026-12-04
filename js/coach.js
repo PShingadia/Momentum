@@ -218,14 +218,6 @@ function bodyTodayHtml(){
   if (got.length && missing.length) h += '<p class="hint" style="margin:6px 0 0">Not logged: ' + missing.join(', ') + '.</p>';
   return h + '</div>';
 }
-function coachLineHtml(){
-  var ci = coachDoc('checkin'), has = ci && ci.date === todayStr() && ci.text && !/^Sorry, I couldn/.test(ci.text), line = '';
-  if (has) { var plain = String(ci.text).replace(/\*\*/g, '').split(/\n+/).map(function(x){ return x.replace(/^[-•*\s]+/, '').trim(); }).filter(Boolean);
-    line = (plain.filter(function(x){ return /^today\b/i.test(x) || /most important|focus/i.test(x); })[0] || plain[1] || plain[0] || '').slice(0, 140); }
-  var w = state.weighins[todayStr()] || {}, body = num(w.weightKg) ? wTxt(num(w.weightKg)) + (num(w.bodyFatPct) ? ' · ' + w.bodyFatPct + '% fat' : '') + (num(w.restingHr) ? ' · ' + w.restingHr + ' bpm' : '') : '';
-  return '<button type="button" class="card coach-line" data-goto-coach><span class="ai-badge">Coach</span><span class="cl-text">' + (line ? escapeHtml(line) : (COACH.busy === 'checkin' ? 'Your coach is looking at your week…' : 'Get today’s check-in from your coach')) +
-    (body ? '<small>This morning: ' + escapeHtml(body) + '</small>' : '') + '</span><span class="cl-go">›</span></button>';
-}
 var COACH_TYPING = false;
 function renderCoachTab(){
   var el = $('coach-content'); if (!el) return;

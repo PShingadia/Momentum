@@ -58,8 +58,7 @@ h1,h2,h3,.display{font-family:var(--font-display);letter-spacing:-.01em;text-wra
 .empty .display{font-size:20px;color:var(--fg);margin-bottom:6px}
 .subhead{color:var(--muted);font-size:13px;margin:-4px 0 14px}
 .hint{font-size:12px;color:var(--muted);margin:8px 0 0}
-.loading-note,.error-note{text-align:center;color:var(--muted);font-size:13px;padding:12px 0}
-.error-note{color:var(--critical)}
+.loading-note{text-align:center;color:var(--muted);font-size:13px;padding:12px 0}
 
 /* buttons & forms */
 .btn{font:600 14px var(--font-body);border-radius:12px;border:1px solid var(--border);background:var(--surface-2);color:var(--fg);
@@ -192,8 +191,7 @@ details.more summary{cursor:pointer;color:var(--muted);font-weight:600;font-size
 .subseg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:4px;margin:0 0 14px}
 .subseg button{min-height:40px;border:0;border-radius:10px;background:none;color:var(--muted);font:700 14px var(--font-body);cursor:pointer}.subseg button.on{background:var(--surface-2);color:var(--fg);box-shadow:inset 0 0 0 1.5px var(--accent)}
 .goals-top{display:flex;align-items:center;gap:12px;margin:0 0 12px}.goals-top h2{margin:0;font:800 22px var(--font-display)}
-.coach-line{display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:var(--fg);cursor:pointer;font:inherit}
-.coach-line .cl-text{flex:1;font-size:14.5px;line-height:1.4}.coach-line small{display:block;color:var(--muted);font-size:12.5px;margin-top:3px}.coach-line .cl-go{font-size:24px;color:var(--muted)}
+
 .cb-inline{max-height:none;overflow:visible}
 .am-ov{z-index:38}.am-sheet{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
 .am-step{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
@@ -262,12 +260,9 @@ details.more summary{cursor:pointer;color:var(--muted);font-weight:600;font-size
 .exmenu button.danger{color:var(--critical)}
 .exicon{width:17px;height:17px;flex:none;color:var(--accent)}
 .meal-group h3 .exicon{width:14px;height:14px}
-.totals-row{display:flex;justify-content:space-between;font-size:13px;font-weight:600;padding-top:8px;margin-top:4px;border-top:1px solid var(--border)}
-.chip-row{display:flex;flex-wrap:wrap;gap:8px}
+
 .chip{background:var(--accent-soft);color:var(--accent);border:none;border-radius:999px;padding:8px 13px;font:600 13px var(--font-body);cursor:pointer;min-height:36px}
-.add-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--surface-2);border-radius:14px;padding:4px;margin-bottom:12px}
-.add-tabs button{min-height:40px;border:0;border-radius:10px;background:none;color:var(--muted);font:700 13px var(--font-body);cursor:pointer}
-.add-tabs button.on{background:var(--surface);color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
+
 .search-row{display:flex;gap:8px}
 .search-row input{flex:1}
 .search-row .btn{flex:none;padding:0 14px}
@@ -296,7 +291,6 @@ details.more summary{cursor:pointer;color:var(--muted);font-weight:600;font-size
 .plan-row .workout.rest{color:var(--muted)}
 .plan-edit-row{display:grid;grid-template-columns:44px 1fr;gap:10px;margin-bottom:8px;align-items:center}
 .plan-edit-row label{margin:0}
-.week-dots{display:flex;gap:6px;margin-top:12px}
 
 /* progress */
 .mini-chart-card h3{font:700 12px var(--font-body);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 8px}
@@ -313,7 +307,7 @@ details.more summary{cursor:pointer;color:var(--muted);font-weight:600;font-size
 .road-row:last-child{border-bottom:none}
 .road-row.reached{color:var(--muted);text-decoration:line-through}
 .road-row .eta{color:var(--muted);font-size:13px}
-.qw-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+
 .suggest-box{background:var(--accent-soft);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:16px}
 .suggest-row{display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px;font-variant-numeric:tabular-nums}
 
@@ -335,6 +329,12 @@ nav.tabbar button.active{color:var(--accent)}
 nav.tabbar button.active::before{content:"";position:absolute;inset:0;background:var(--accent-soft);border-radius:16px}
 nav.tabbar svg,nav.tabbar span{position:relative}
 nav.tabbar svg{width:21px;height:21px}
+
+/* one-time tips (js/tips.js): a small bar above the tab bar */
+.tip-bar{position:fixed;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));bottom:calc(96px + env(safe-area-inset-bottom,0px));
+  max-width:448px;margin:0 auto;z-index:9;background:var(--surface-2);border:1px solid var(--accent);border-radius:16px;padding:12px 14px;
+  box-shadow:0 12px 28px -12px rgba(0,0,0,.7);animation:toastIn .2s ease both}
+.tip-bar p{margin:0 0 10px;font-size:13.5px;line-height:1.4;color:var(--fg)}.tip-btns{display:flex;justify-content:flex-end;gap:8px}
 
 /* toast */
 .toast{position:fixed;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));
@@ -397,8 +397,7 @@ nav.tabbar svg{width:20px;height:20px}
 .vt-seg{grid-template-columns:repeat(4,minmax(0,1fr));margin:2px 0 12px}.vt-seg button{font-size:12px}.vt-sum{font-size:14px;line-height:1.4}.vt-sum b{font-weight:700}.vt-sum span{display:block;color:var(--muted);font-size:12.5px}.vt-sum.under b:last-of-type{color:var(--warn)}.vt-sum.over b:last-of-type{color:var(--energy)}.vt-sum b:last-of-type{color:var(--good)}
 .ins-note{font-size:12.5px;color:var(--muted);margin:-4px 0 10px;line-height:1.4}
 .ins-x{position:absolute;bottom:-18px;font-size:11px;color:var(--muted);white-space:nowrap}
-.ins-target{position:absolute;left:0;right:0;border-top:2px dashed rgba(198,244,50,.7);z-index:2;pointer-events:none}
-.ins-target span{position:absolute;right:0;top:-18px;font-size:11px;color:var(--accent);background:var(--surface);padding:0 4px}
+
 .ins-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:14px;align-items:center}
 .ins-legend .lg{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:-6px}
 .lg.ok{background:var(--good)}.lg.under{background:var(--warn)}.lg.over{background:var(--energy)}

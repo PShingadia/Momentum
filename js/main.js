@@ -79,7 +79,7 @@ function attach(){
   DB.collection('exercise').orderBy('date', 'desc').onSnapshot(function(s){ state.exercise = s.docs.map(function(d){ return Object.assign(d.data(), { id: d.id }); }); scheduleRender(); });
   function mapCol(name, key){ DB.collection(name).onSnapshot(function(s){ var m = {}; s.docs.forEach(function(d){ m[d.id] = d.data(); }); state[key] = m; scheduleRender(); }); }
   mapCol('weighins', 'weighins'); mapCol('foods', 'foods'); mapCol('meals', 'meals'); mapCol('skips', 'skips'); mapCol('away', 'away'); mapCol('coach', 'coach'); mapCol('foodpacks', 'foodpacks'); mapCol('changes', 'changes');
-  state.ready = true; scheduleRender();
+  state.ready = true; scheduleRender(); setTimeout(tipsShow, 800);
 }
 
 // ---------- sign-in gate ----------

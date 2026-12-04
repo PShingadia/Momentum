@@ -35,7 +35,8 @@ function renderFood(){
     if (notToday && items.some(function(f){ return !f.auto; })) html += '<button type="button" class="btn small" data-copy-meal="' + meal + '" style="margin-top:6px">Copy ' + MEAL_LABELS[meal].toLowerCase() + ' to today</button>';
     html += '</div>';
   });
-  el.innerHTML = html + '<p class="hint">Tap an item to edit it. Swipe left to delete, or right to add it again. “Auto” items come from a saved meal set to every day.</p>';
+  // how to edit and swipe is a one-time tip (js/tips.js); only "Auto" needs saying here, and only when it shows
+  el.innerHTML = html + (entries.some(function(f){ return f.auto; }) ? '<p class="hint">“Auto” items come from a saved meal that logs itself.</p>' : '');
   try { renderSavedMeals(); } catch (e) {}
   try { foodDetailsUi(); } catch (e) {}
 }

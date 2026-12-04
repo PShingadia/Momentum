@@ -11,7 +11,7 @@ Development", for refinements and fixes.
   explain the idea first; offer a design mock-up (Design canvas) when it's about how a screen looks.
 - Keep the code clean, small and documented so it's easy to audit and change. Remove old code rather than hide it.
 - Before any big change, make a backup: note the current commit as the restore point and offer a zip of it.
-- After a change: check it (screenshots at phone width, 320–430 px), bump the version (below), commit, push to `main`,
+- After a change: run the tests and look at it (screenshots at phone width, 320–430 px), bump the version (below), commit, push to `main`,
   and tell him to close and reopen the app to get it.
 
 ## Built for anyone, not just Pravin
@@ -19,7 +19,7 @@ Development", for refinements and fixes.
   the user's own data and settings (units, goal). Chart scales are personal: `SCALE_BANDS` in `js/progress.js`
   centres each one on the user's early readings, and weight stretches to include their goal.
 - Every change must work for all five goals (Lose weight, Maintain, Build muscle & stay lean, Build muscle / gain,
-  General fitness). Test them all: a local copy with stand-in data, never his account.
+  General fitness). The tests open every tab for all five; never use his account.
 
 ## How it's built
 - No build step: plain scripts share one global scope, loaded in the order at the bottom of `index.html`:
@@ -28,11 +28,13 @@ Development", for refinements and fixes.
   - `js/core.js` shared state, helpers, routine, targets; `js/today.js` the Today screen and coaching engine;
     `js/food.js` food log and Add food; `js/meals.js` saved meals and their schedules; `js/exercise.js` exercise log; `js/progress.js` weigh-ins, charts, insights;
     `js/goals.js` goals, away dates, account; `js/coach.js` the AI coach; `js/fold.js` folding cards (remembered on
-    the phone; a card can set `data-fold-sum` for its folded line); `js/main.js` start-up.
+    the phone; a card can set `data-fold-sum` for its folded line); `js/tips.js` one-time tips; `js/main.js` start-up.
   - `db.js` the data layer: a local copy on the phone synced to his Supabase project (table `docs`: user_id, col,
     id, data). `foodsearch.js` Open Food Facts search and barcodes; `commonfoods.js` everyday UK foods.
 - `sw.js`: **bump `SHELL` (`momentum-shell-vNN`) on every change**, and add any new file to its `CORE` list.
-- There are no automated tests: check changes by hand and with screenshots.
+- Tests: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` runs about 50 browser checks with a
+  stand-in Supabase and made-up data (`tests/`, never his account; the app never loads them). Run them before every
+  release and add a check for anything new; also look at screenshots at phone width.
 - Data safety: every delete or overwrite asks first (`confirmDialog`) and can be undone (change history in `db.js`,
   ⚙ › Undo & restore). Keep it that way for anything new.
 
@@ -47,5 +49,6 @@ Development", for refinements and fixes.
 - Commit as `-c user.name=Claude -c user.email=noreply@anthropic.com`; push with `git -c push.negotiate=true push`.
 - Tags and new branches are refused (403): use commit hashes as restore points.
 - Restore points: `fc04b91` (1 Dec 2026), `909cd1c` (v27, 3 Dec), `5f62d9b` (v34, 4 Dec: goals fixes, waist graph,
-  personal scales, automatic meal history), `217e32d` (v40, before the saved meals redesign).
+  personal scales, automatic meal history), `217e32d` (v40, before the saved meals redesign),
+  `405378d` (v45, before the tests, tips and tidy-up).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

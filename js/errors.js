@@ -1,4 +1,4 @@
-/* momentum · errors.js: catches anything that breaks on the phone and reports it.
+/* Momentum Coach · errors.js: catches anything that breaks on the phone and reports it.
    Loaded before the app's other scripts. Problems are kept on the phone (last 30) and, once you're signed in,
    saved to your Supabase account (collection "errors") so they can be reviewed. View them in Momentum › ⚙ › App problems. */
 (function(){
