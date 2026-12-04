@@ -163,7 +163,7 @@ function analyzeWeek(){
   function stat(fn){ return days.filter(fn).length; }
   function avg(fn){ return n ? days.reduce(function(s, x){ return s + fn(x); }, 0) / n : 0; }
   if (n >= 3) {
-    if (t !== 'lose' && t !== 'maintain') {
+    if (isBuildGoal(t)) {   // carbs fuel the muscle-building goals; other goals don't get carb nudges
       var cl = stat(function(x){ return x.tot.c < x.tg.c * 0.85; }), ca = avg(function(x){ return x.tot.c; }), ct = avg(function(x){ return x.tg.c; });
       if (cl >= need) flags.push({ sev: (ct - ca) / ct * cl / n, title: 'Carbs are running low', evidence: 'Short on ' + cl + ' of your last ' + n + ' logged days: average ' + Math.round(ca) + 'g vs ' + Math.round(ct) + 'g target.',
         fix: foodFix(ct - ca, CARB_FOODS, 'c', 'g carbs'), why: 'Carbs fuel your training and spare protein for building muscle instead of being burned for energy.' });
@@ -173,10 +173,10 @@ function analyzeWeek(){
       var kl = stat(function(x){ return x.tot.cal < x.tg.cal * 0.9; }), ka = avg(function(x){ return x.tot.cal; }), kt = avg(function(x){ return x.tg.cal; });
       if (kl >= need) flags.push({ sev: (kt - ka) / kt * kl / n, title: 'Not eating enough to grow', evidence: 'Under target on ' + kl + ' of ' + n + ' days: average ' + Math.round(ka) + ' vs ' + Math.round(kt) + ' kcal.',
         fix: 'Add about ' + Math.round(kt - ka) + ' kcal a day, mostly from carbs: ' + CARB_FOODS[0].n + ' and ' + CARB_FOODS[2].n + '.', why: 'Muscle needs a small surplus; below target your body has nothing spare to build with.' });
-    } else if (t === 'lose' || t === 'maintain') {
+    } else {   // lose, maintain and general fitness: warn when calories run over
       var kh = stat(function(x){ return x.tot.cal > x.tg.cal * 1.05; }), kha = avg(function(x){ return x.tot.cal; }), kht = avg(function(x){ return x.tg.cal; });
       if (kh >= need) flags.push({ sev: (kha - kht) / kht * kh / n, title: 'Calories running over', evidence: 'Over target on ' + kh + ' of ' + n + ' days: average ' + Math.round(kha) + ' vs ' + Math.round(kht) + ' kcal.',
-        fix: 'Trim about ' + Math.round(kha - kht) + ' kcal a day: start with the highest-calorie snack you log most often.', why: 'Fat loss only happens below your maintenance calories.' });
+        fix: 'Trim about ' + Math.round(kha - kht) + ' kcal a day: start with the highest-calorie snack you log most often.', why: t === 'lose' ? 'Fat loss only happens below your maintenance calories.' : 'Running over most days adds up to slow weight gain.' });
     }
     var pl = stat(function(x){ return x.tot.p < x.tg.p * 0.9; }), pa = avg(function(x){ return x.tot.p; }), pt = avg(function(x){ return x.tg.p; });
     if (pl >= need) flags.push({ sev: (pt - pa) / pt * pl / n * 1.2, title: 'Protein is short', evidence: 'Under target on ' + pl + ' of ' + n + ' days: average ' + Math.round(pa) + 'g vs ' + Math.round(pt) + 'g.',
