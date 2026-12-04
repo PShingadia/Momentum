@@ -139,7 +139,7 @@ function renderProgress(){
   $('progress-weight-chart').innerHTML = buildWeightChart();
   $('progress-road').innerHTML = buildRoadHtml();
   $('progress-waist').innerHTML = buildWaistCard();
-  $('progress-mini-charts').innerHTML = [{f:'bodyFatPct', l:'Body fat %'}, {f:'skeletalMusclePct', l:'Skeletal muscle %'}, {f:'visceralFat', l:'Visceral fat'}, {f:'restingHr', l:'Resting heart rate (bpm)'}].map(function(m){
+  $('progress-mini-charts').innerHTML = [{f:'skeletalMusclePct', l:'Skeletal muscle %'}, {f:'bodyFatPct', l:'Body fat %'}, {f:'visceralFat', l:'Visceral fat'}, {f:'restingHr', l:'Resting heart rate (bpm)'}].map(function(m){
     var ch = buildMiniChart(m.f); if (!ch) return '';
     var c = lineChart(m.f, 56, 68, m.f === 'waistCm' ? zDisp : function(v){ return v; }), first = c.vals[0].v, last = c.vals[c.vals.length - 1].v, dp = m.f === 'restingHr' ? 0 : 1, d = last - first;
     if (m.f === 'visceralFat') dp = 0;
