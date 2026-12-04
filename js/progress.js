@@ -77,12 +77,69 @@ function buildVerdict(){
   if (r.apply && state.goals && state.goals.lastAdjustWeek === tw) { r.text += ' Already adjusted this week; give it 7 days to show in your trend.'; r.apply = null; }
   return r;
 }
+// ---------- Waist graph (Progress) ----------
+/* Waist is measured on Saturdays. The graph shows it by week (each week's reading, last 12 weeks), by month (monthly
+   average, last 12 months) or by year (yearly average), in inches or cm (the switch sets goals.waistUnit, the same
+   setting as on the Goals screen). Fixed scale 28–34 in (71–87 cm), widened if a reading falls outside. */
+var WAIST_PER_KEY = 'momentum-waist-period';
+function waistPeriod(){ try { var p = localStorage.getItem(WAIST_PER_KEY); return p === 'month' || p === 'year' ? p : 'week'; } catch(e){ return 'week'; } }
+function waistReadings(){ // [{d, cm}] oldest first
+  return Object.keys(state.weighins).filter(function(d){ var w = state.weighins[d]; return w && !w.deleted && num(w.waistCm) > 0; }).sort()
+    .map(function(d){ return { d: d, cm: num(state.weighins[d].waistCm) }; });
+}
+function waistSeries(per){ // [{label, cm|null}] for the chosen view, oldest first
+  var all = waistReadings(), today = todayStr(), out = [], avg = function(a){ return a.length ? a.reduce(function(s, x){ return s + x.cm; }, 0) / a.length : null; };
+  var short = function(d, o){ return parseDateStr(d).toLocaleDateString('en-GB', o); };
+  if (per === 'week') for (var k = 11; k >= 0; k--) { var ws = addDays(startOfWeek(today), -7 * k), we = addDays(ws, 6), inW = all.filter(function(x){ return x.d >= ws && x.d <= we; });
+    out.push({ label: short(ws, { day: 'numeric', month: 'short' }), cm: inW.length ? inW[inW.length - 1].cm : null }); }
+  else if (per === 'month') { var t = parseDateStr(today); for (var m = 11; m >= 0; m--) { var md = new Date(t.getFullYear(), t.getMonth() - m, 1), key = formatDate(md).slice(0, 7);
+    out.push({ label: md.toLocaleDateString('en-GB', { month: 'short' }), cm: avg(all.filter(function(x){ return x.d.slice(0, 7) === key; })) }); } }
+  else { var y0 = all.length ? +all[0].d.slice(0, 4) : +today.slice(0, 4), y1 = +today.slice(0, 4); for (var y = Math.max(y0, y1 - 9); y <= y1; y++)
+    out.push({ label: String(y), cm: avg(all.filter(function(x){ return +x.d.slice(0, 4) === y; })) }); }
+  return out;
+}
+function buildWaistCard(){
+  var per = waistPeriod(), u = zUnit(), all = waistReadings(), ser = waistSeries(per), pts = [];
+  ser.forEach(function(s, i){ if (s.cm != null) pts.push({ i: i, v: zDisp(s.cm) }); });
+  var head = '<div class="card-head"><h2>Waist</h2><div class="useg" role="group" aria-label="Waist units">' + ['in', 'cm'].map(function(x){ return '<button type="button" data-waist-unit="' + x + '"' + (x === u ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + x + '</button>'; }).join('') + '</div></div>';
+  var seg = '<div class="wkseg waist-seg">' + ['week', 'month', 'year'].map(function(p){ return '<button type="button" data-waist-per="' + p + '"' + (p === per ? ' class="on"' : '') + '>' + p.charAt(0).toUpperCase() + p.slice(1) + '</button>'; }).join('') + '</div>';
+  var last = all.length ? all[all.length - 1] : null, fmt = function(v){ return v.toFixed(1) + ' ' + u; };
+  var sum = last ? fmt(zDisp(last.cm)) + ' · ' + parseDateStr(last.d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : 'No waist readings yet';
+  var top = '';
+  if (last) { var first = pts.length ? pts[0].v : null, lv = pts.length ? pts[pts.length - 1].v : null, d = pts.length > 1 ? lv - first : 0;
+    top = '<div class="waist-top"><div><b>' + fmt(zDisp(last.cm)) + '</b><small>Latest, ' + parseDateStr(last.d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + '</small></div>' +
+      (pts.length > 1 && Math.abs(d) >= 0.05 ? '<span class="' + (d < 0 ? 'good' : 'bad') + '">' + (d > 0 ? '+' : '−') + Math.abs(d).toFixed(1) + ' ' + u + ' since ' + ser[pts[0].i].label + '</span>' : '') + '</div>'; }
+  // scale: 28–34 in (lines every 0.5 in, labels every inch) or 71–87 cm (lines every cm, labels every 2 cm), widened to fit
+  var lo = u === 'in' ? 28 : 71, hi = u === 'in' ? 34 : 87, gs = u === 'in' ? 0.5 : 1, ls = u === 'in' ? 1 : 2;
+  pts.forEach(function(p){ while (p.v < lo) lo -= ls; while (p.v > hi) hi += ls; });
+  var W = 300, H = 190, L = 30, R = 10, T = 10, B = 22, pw = W - L - R, ph = H - T - B, n = ser.length;
+  var X = function(i){ return L + (n > 1 ? i / (n - 1) : 0.5) * pw; }, Y = function(v){ return T + (1 - (v - lo) / (hi - lo)) * ph; };
+  var grid = '';
+  for (var g = lo; g <= hi + 1e-9; g += gs) { var lab = Math.abs(g / ls - Math.round(g / ls)) < 1e-9, y = Y(g).toFixed(1);
+    grid += '<line x1="' + L + '" x2="' + (L + pw) + '" y1="' + y + '" y2="' + y + '" stroke="var(--border)" stroke-width="' + (lab ? 1 : 0.5) + '"' + (lab ? '' : ' opacity=".55"') + '/>' +
+      (lab ? '<text x="' + (L - 6) + '" y="' + (+y + 3) + '" text-anchor="end" font-size="9" fill="var(--muted)">' + g + '</text>' : ''); }
+  var xl = (n > 6 ? [0, Math.round((n - 1) / 2), n - 1] : ser.map(function(_, i){ return i; })).map(function(i){ return '<text x="' + X(i).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (n > 1 && i === 0 ? 'start' : n > 1 && i === n - 1 ? 'end' : 'middle') + '" font-size="9" fill="var(--muted)">' + ser[i].label + '</text>'; }).join('');
+  var path = pts.map(function(p, i){ return (i ? 'L' : 'M') + X(p.i).toFixed(1) + ' ' + Y(p.v).toFixed(1); }).join(' ');
+  var svg = '<svg class="waist-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Waist by ' + per + ' in ' + u + '">' + grid + xl +
+    (pts.length > 1 ? '<path d="' + path + '" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' : '') +
+    pts.map(function(p){ return '<circle cx="' + X(p.i).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="3.6" fill="var(--accent)" stroke="var(--surface)" stroke-width="1.5"><title>' + ser[p.i].label + ': ' + fmt(p.v) + '</title></circle>'; }).join('') + '</svg>';
+  var hint = !all.length ? 'Measure on Saturday mornings at the belly button, relaxed, after breathing out. Your graph starts here.'
+    : pts.length < 2 ? (per === 'week' ? 'One reading so far: the line starts with your next Saturday measurement.' : 'The line grows as the ' + per + 's go by; Week shows each Saturday.') : '';
+  return '<div class="card waist-card" data-fold-sum="' + escapeHtml(sum) + '">' + head + seg + top + svg + (hint ? '<p class="hint" style="margin:8px 0 0">' + hint + '</p>' : '') + '</div>';
+}
+document.addEventListener('click', function(e){
+  var p = e.target.closest('[data-waist-per]'); if (p) { try { localStorage.setItem(WAIST_PER_KEY, p.dataset.waistPer); } catch(_){} renderProgress(); return; }
+  var u = e.target.closest('[data-waist-unit]'); if (u && state.goals && u.dataset.waistUnit !== zUnit()) {
+    state.goals.waistUnit = u.dataset.waistUnit; renderProgress(); if ($('g-waist-unit')) $('g-waist-unit').value = u.dataset.waistUnit;   // show it straight away; saved with your goals
+    DB.doc('goals/current').set(Object.assign({}, state.goals, { updatedAt: new Date().toISOString() })); }
+});
 function renderProgress(){
   if (!state.ready) return;
   $('pw-weight-label').textContent = 'Weight (' + wUnit() + ')'; if ($('pw-waist-label')) $('pw-waist-label').textContent = 'Waist (' + zUnit() + ')';
   $('progress-weight-chart').innerHTML = buildWeightChart();
   $('progress-road').innerHTML = buildRoadHtml();
-  $('progress-mini-charts').innerHTML = [{f:'waistCm', l:'Waist (' + zUnit() + ')'}, {f:'bodyFatPct', l:'Body fat %'}, {f:'skeletalMusclePct', l:'Skeletal muscle %'}, {f:'visceralFat', l:'Visceral fat'}, {f:'restingHr', l:'Resting heart rate (bpm)'}].map(function(m){
+  $('progress-waist').innerHTML = buildWaistCard();
+  $('progress-mini-charts').innerHTML = [{f:'bodyFatPct', l:'Body fat %'}, {f:'skeletalMusclePct', l:'Skeletal muscle %'}, {f:'visceralFat', l:'Visceral fat'}, {f:'restingHr', l:'Resting heart rate (bpm)'}].map(function(m){
     var ch = buildMiniChart(m.f); if (!ch) return '';
     var c = lineChart(m.f, 56, 68, m.f === 'waistCm' ? zDisp : function(v){ return v; }), first = c.vals[0].v, last = c.vals[c.vals.length - 1].v, dp = m.f === 'restingHr' ? 0 : 1, d = last - first;
     if (m.f === 'visceralFat') dp = 0;
