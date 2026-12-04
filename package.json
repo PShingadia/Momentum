@@ -3,9 +3,11 @@
   "private": true,
   "description": "Momentum Coach: food and fitness tracker",
   "scripts": {
-    "test": "node tests/run.js"
+    "test": "node tests/run.js",
+    "format": "prettier --write \"js/*.js\" db.js foodsearch.js sw.js \"tests/*.js\" styles.css"
   },
   "devDependencies": {
-    "playwright": "^1.63.0"
+    "playwright": "^1.63.0",
+    "prettier": "^3.8.1"
   }
 }

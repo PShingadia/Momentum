@@ -10,6 +10,8 @@ Development", for refinements and fixes.
 - Don't start building a larger change until he says "Go" (or clearly agrees). For anything bigger than a tweak,
   explain the idea first; offer a design mock-up (Design canvas) when it's about how a screen looks.
 - Keep the code clean, small and documented so it's easy to audit and change. Remove old code rather than hide it.
+  Format with Prettier before committing (`npm run format`, or `node /opt/node-tools/node_modules/prettier/bin/prettier.cjs
+  --write` on the changed files): one statement per line, no packed one-liners.
 - Before any big change, make a backup: note the current commit as the restore point and offer a zip of it.
 - After a change: run the tests and look at it (screenshots at phone width, 320–430 px), bump the version (below), commit, push to `main`,
   and tell him to close and reopen the app to get it.
@@ -50,5 +52,6 @@ Development", for refinements and fixes.
 - Tags and new branches are refused (403): use commit hashes as restore points.
 - Restore points: `fc04b91` (1 Dec 2026), `909cd1c` (v27, 3 Dec), `5f62d9b` (v34, 4 Dec: goals fixes, waist graph,
   personal scales, automatic meal history), `217e32d` (v40, before the saved meals redesign),
-  `405378d` (v45, before the tests, tips and tidy-up).
+  `405378d` (v45, before the tests, tips and tidy-up), `2eecb9b` (v46 with the full checks, before the code was
+  unpacked).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

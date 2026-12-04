@@ -26,20 +26,29 @@ const check = (ok, what, detail) => {
 
 /* A fresh app at phone size, signed in as the stand-in person. Tips are marked as seen unless opts.tips. */
 async function openApp(browser, opts = {}) {
-  const ctx = await browser.newContext({viewport: {width: opts.width || 390, height: 844}, hasTouch: true, isMobile: true,
-    timezoneId: 'Europe/London', locale: 'en-GB'});
+  const ctx = await browser.newContext({
+    viewport: {width: opts.width || 390, height: 844},
+    hasTouch: true,
+    isMobile: true,
+    timezoneId: 'Europe/London',
+    locale: 'en-GB'
+  });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
-  await page.addInitScript(([tips, store]) => {
-    try {
-      if (!sessionStorage.getItem('test-started')) {
-        sessionStorage.setItem('test-started', '1');
-        localStorage.clear();
-        if (!tips) localStorage.setItem('momentum-tips', JSON.stringify({insights: 1, fold: 1, edit: 1, readings: 1}));
-        Object.keys(store || {}).forEach(k => localStorage.setItem(k, store[k]));
-      }
-    } catch (e) {}
-  }, [!!opts.tips, opts.store]);
+  await page.addInitScript(
+    ([tips, store]) => {
+      try {
+        if (!sessionStorage.getItem('test-started')) {
+          sessionStorage.setItem('test-started', '1');
+          localStorage.clear();
+          if (!tips)
+            localStorage.setItem('momentum-tips', JSON.stringify({insights: 1, fold: 1, edit: 1, readings: 1}));
+          Object.keys(store || {}).forEach(k => localStorage.setItem(k, store[k]));
+        }
+      } catch (e) {}
+    },
+    [!!opts.tips, opts.store]
+  );
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const rows = await useFakes(page, {goalType: opts.goal || 'recomp', today: TODAY});
@@ -70,7 +79,11 @@ test('every tab opens without errors, for each goal', async browser => {
         return !!v && v.classList.contains('active') && v.innerText.trim().length > 40;
       }, t);
     }
-    check(Object.values(seen).every(Boolean), `${goal}: Today, Food, Exercise, Progress, Food Insights and Coach all show`, seen);
+    check(
+      Object.values(seen).every(Boolean),
+      `${goal}: Today, Food, Exercise, Progress, Food Insights and Coach all show`,
+      seen
+    );
     check(!errors.length, `${goal}: no errors`, errors);
     await ctx.close();
   }
@@ -92,9 +105,14 @@ test('add food: a new entry shows in its meal and the day total goes up', async 
   await page.click('#food-submit');
   await page.waitForTimeout(500);
   const r = await page.evaluate(() => {
-    const g = [...document.querySelectorAll('#food-list .meal-group')].find(x => /Snack/.test(x.querySelector('h3').textContent));
-    return {inSnack: !!g && /Test banana/.test(g.textContent), total: document.querySelector('#food-day-total b').textContent,
-      cloud: window.__cloud.upserts.some(u => u.col === 'food' && u.data && u.data.description === 'Test banana')};
+    const g = [...document.querySelectorAll('#food-list .meal-group')].find(x =>
+      /Snack/.test(x.querySelector('h3').textContent)
+    );
+    return {
+      inSnack: !!g && /Test banana/.test(g.textContent),
+      total: document.querySelector('#food-day-total b').textContent,
+      cloud: window.__cloud.upserts.some(u => u.col === 'food' && u.data && u.data.description === 'Test banana')
+    };
   });
   check(r.inSnack, 'the entry is listed under Snack', r);
   check(+r.total === +before + 105, 'the day total rises by 105 kcal', {before, after: r.total});
@@ -109,7 +127,11 @@ test('tap to edit: works with Add food folded, moves an entry to another meal, t
   const folded = await page.evaluate(() => $('add-food-card').classList.contains('folded'));
   await page.locator('#food-list [data-edit-food]').filter({hasText: 'Breakfast plate'}).first().click();
   await page.waitForTimeout(500);
-  const open = await page.evaluate(() => ({folded: $('add-food-card').classList.contains('folded'), btn: $('food-submit').textContent, meal: $('food-meal').value}));
+  const open = await page.evaluate(() => ({
+    folded: $('add-food-card').classList.contains('folded'),
+    btn: $('food-submit').textContent,
+    meal: $('food-meal').value
+  }));
   check(folded && !open.folded, 'tapping an entry opens the folded Add food card', {folded, open});
   check(open.btn === 'Save changes' && open.meal === 'breakfast', 'the form holds that entry, ready to save', open);
   await page.selectOption('#food-meal', 'snack');
@@ -117,9 +139,15 @@ test('tap to edit: works with Add food folded, moves an entry to another meal, t
   await page.click('#food-submit');
   await page.waitForTimeout(500);
   const after = await page.evaluate(() => {
-    const g = [...document.querySelectorAll('#food-list .meal-group')].map(x => ({h: x.querySelector('h3').textContent, t: x.textContent}));
-    return {snack: g.some(x => /Snack/.test(x.h) && /Breakfast plate/.test(x.t) && /99g P/.test(x.t)),
-      breakfastLeft: g.some(x => /Breakfast/.test(x.h)), folded: $('add-food-card').classList.contains('folded')};
+    const g = [...document.querySelectorAll('#food-list .meal-group')].map(x => ({
+      h: x.querySelector('h3').textContent,
+      t: x.textContent
+    }));
+    return {
+      snack: g.some(x => /Snack/.test(x.h) && /Breakfast plate/.test(x.t) && /99g P/.test(x.t)),
+      breakfastLeft: g.some(x => /Breakfast/.test(x.h)),
+      folded: $('add-food-card').classList.contains('folded')
+    };
   });
   check(after.snack && !after.breakfastLeft, 'the entry moved to Snack with the new protein', after);
   check(after.folded, 'Add food folds back after saving');
@@ -170,8 +198,12 @@ test('all readings: Day, Month and Year views, drilling down and back', async br
   const {page, ctx, errors, tab, rows} = await openApp(browser);
   await tab('progress');
   const card = () => page.locator('.card').filter({has: page.locator('h2', {hasText: 'All readings'})});
-  const info = () => card().evaluate(c => ({rows: c.querySelectorAll('tbody tr[data-rl], tbody tr[data-rl-open]').length,
-    first: (c.querySelector('tbody tr td') || {}).textContent, fits: c.querySelector('.rl-wrap').scrollWidth <= c.querySelector('.rl-wrap').clientWidth}));
+  const info = () =>
+    card().evaluate(c => ({
+      rows: c.querySelectorAll('tbody tr[data-rl], tbody tr[data-rl-open]').length,
+      first: (c.querySelector('tbody tr td') || {}).textContent,
+      fits: c.querySelector('.rl-wrap').scrollWidth <= c.querySelector('.rl-wrap').clientWidth
+    }));
   const day = await info();
   check(day.rows === 14 && /Fri 4 Dec/.test(day.first), 'Day shows the latest 14 weigh-ins, newest first', day);
   check(day.fits, 'all columns fit at 390 px');
@@ -206,21 +238,39 @@ test('food insights: each day vs target adds up, leaves today out, and taps thro
   await page.waitForTimeout(300);
   // the week runs from the app's week start to today; finished days only
   const r = await page.evaluate(() => {
-    const s = startOfWeek(todayStr()), days = [];
+    const s = startOfWeek(todayStr()),
+      days = [];
     for (let d = s; d < todayStr(); d = addDays(d, 1)) days.push(d);
     // what was eaten, saved meals that log themselves included
     const ate = days.reduce((a, d) => a + foodOn(d).reduce((s, f) => s + num(f.protein), 0), 0);
-    return {days, ate, target: days.reduce((a, d) => a + dayTargetsFor(d).p, 0), sum: document.querySelector('.vt-sum').textContent,
-      bars: document.querySelectorAll('.vt-col .vt-bar').length, faded: document.querySelectorAll('.vt-bar.sofar').length};
+    return {
+      days,
+      ate,
+      target: days.reduce((a, d) => a + dayTargetsFor(d).p, 0),
+      sum: document.querySelector('.vt-sum').textContent,
+      bars: document.querySelectorAll('.vt-col .vt-bar').length,
+      faded: document.querySelectorAll('.vt-bar.sofar').length
+    };
   });
-  const fromRows = rows.filter(x => x.col === 'food' && r.days.includes(x.data.date)).reduce((a, x) => a + x.data.protein, 0);
-  check(r.ate === fromRows + r.days.length * (45 + 34), 'the days include the logged food and Usual breakfast', {ate: r.ate, fromRows});
+  const fromRows = rows
+    .filter(x => x.col === 'food' && r.days.includes(x.data.date))
+    .reduce((a, x) => a + x.data.protein, 0);
+  check(r.ate === fromRows + r.days.length * (45 + 34), 'the days include the logged food and Usual breakfast', {
+    ate: r.ate,
+    fromRows
+  });
   const want = `This week: ${Math.round(r.ate).toLocaleString('en-GB')}g of ${r.target.toLocaleString('en-GB')}g target`;
-  check(r.sum.startsWith(want), 'the week total is protein eaten on finished days vs their targets', {want, got: r.sum});
+  check(r.sum.startsWith(want), 'the week total is protein eaten on finished days vs their targets', {
+    want,
+    got: r.sum
+  });
   check(r.faded === 1, 'today shows faded and is not counted yet', r);
   await page.locator('.vt-col[data-ins-day]').first().click();
   await page.waitForTimeout(400);
-  const lbl = await page.evaluate(() => ({active: document.querySelector('#ins-periods .active').dataset.period, label: $('ins-label').textContent}));
+  const lbl = await page.evaluate(() => ({
+    active: document.querySelector('#ins-periods .active').dataset.period,
+    label: $('ins-label').textContent
+  }));
   check(lbl.active === 'day', 'tapping a bar opens that day', lbl);
   for (const per of ['month', 'year']) {
     await page.click(`#ins-periods [data-period=${per}]`);
@@ -233,10 +283,15 @@ test('food insights: each day vs target adds up, leaves today out, and taps thro
 });
 
 test('food insights: extra protein counts as on target when building, but as over when losing weight', async browser => {
-  for (const [goal, want] of [['recomp', 'ok'], ['lose', 'over']]) {
+  for (const [goal, want] of [
+    ['recomp', 'ok'],
+    ['lose', 'over']
+  ]) {
     const {page, ctx, tab} = await openApp(browser, {goal});
     await tab('insights');
-    const cls = await page.evaluate(() => [...document.querySelectorAll('.ins-tile')].find(t => /Protein/.test(t.textContent)).className);
+    const cls = await page.evaluate(
+      () => [...document.querySelectorAll('.ins-tile')].find(t => /Protein/.test(t.textContent)).className
+    );
     check(cls.includes(want), `${goal}: the protein tile is "${want}"`, cls);
     await ctx.close();
   }
@@ -247,7 +302,11 @@ test('exercise: logging a session adds it to the week', async browser => {
   const {page, ctx, errors, tab} = await openApp(browser);
   await tab('exercise');
   const n0 = await page.evaluate(() => document.querySelectorAll('#exercise-list [data-edit-ex]').length);
-  await page.evaluate(() => { const s = $('ex-type-sel'); s.value = s.options[1].value; s.dispatchEvent(new Event('change')); });
+  await page.evaluate(() => {
+    const s = $('ex-type-sel');
+    s.value = s.options[1].value;
+    s.dispatchEvent(new Event('change'));
+  });
   await page.fill('#ex-duration', '45');
   await page.click('#exercise-form button[type=submit]');
   await page.waitForTimeout(500);
@@ -261,7 +320,10 @@ test('exercise: logging a session adds it to the week', async browser => {
 test('saved meals: an every-day meal logs itself, can be skipped for today and brought back', async browser => {
   const {page, ctx, errors, tab} = await openApp(browser);
   await tab('food');
-  const auto = () => page.evaluate(() => [...document.querySelectorAll('#food-list .entry')].filter(e => /Auto/.test(e.textContent)).length);
+  const auto = () =>
+    page.evaluate(
+      () => [...document.querySelectorAll('#food-list .entry')].filter(e => /Auto/.test(e.textContent)).length
+    );
   check((await auto()) === 2, 'Usual breakfast shows today as two Auto items', await auto());
   await page.evaluate(() => document.querySelector('#food-list [data-skip-meal]').click());
   await page.waitForTimeout(200);
@@ -287,7 +349,11 @@ test('saved meals: log one by hand, edit its name, save a day as a meal, delete 
     items: [...document.querySelectorAll('#food-list .entry')].filter(e => /Roast/.test(e.textContent)).length,
     btn: document.querySelector('[data-meal-card="sunday-roast"] [data-meal-log]').textContent
   }));
-  check(logged.items === 2 && logged.btn === 'Logged ✓', 'Log today adds both items and the button says Logged ✓', logged);
+  check(
+    logged.items === 2 && logged.btn === 'Logged ✓',
+    'Log today adds both items and the button says Logged ✓',
+    logged
+  );
   await card('Sunday roast').locator('[data-meal-edit]').click();
   await page.waitForTimeout(300);
   await page.fill('#me-name', 'Roast dinner');
@@ -301,7 +367,11 @@ test('saved meals: log one by hand, edit its name, save a day as a meal, delete 
   await page.click('[data-sam-save]');
   await page.waitForTimeout(400);
   const made = await page.evaluate(() => Object.values(state.meals).find(m => m.name === 'Test day'));
-  check(!!made && made.items.length >= 1 && !made.auto, 'Save as a meal makes a new meal from today’s log', made && made.items.length);
+  check(
+    !!made && made.items.length >= 1 && !made.auto,
+    'Save as a meal makes a new meal from today’s log',
+    made && made.items.length
+  );
   await card('Roast dinner').locator('[data-meal-edit]').click();
   await page.waitForTimeout(300);
   await page.locator('[data-me-delete]').click();
@@ -319,7 +389,13 @@ test('saved meals: log one by hand, edit its name, save a day as a meal, delete 
 /* ---------- goals ---------- */
 test('goals: each of the five goals saves, with suggested targets, and the header follows', async browser => {
   const {page, ctx, errors, tab} = await openApp(browser);
-  const labels = {lose: 'Lean Cut', maintain: 'Maintain', recomp: 'Lean Build', gain: 'Muscle Build', fitness: 'Fitness'};
+  const labels = {
+    lose: 'Lean Cut',
+    maintain: 'Maintain',
+    recomp: 'Lean Build',
+    gain: 'Muscle Build',
+    fitness: 'Fitness'
+  };
   for (const goal of Object.keys(labels)) {
     await tab('goals');
     await page.selectOption('#g-type', goal);
@@ -331,8 +407,16 @@ test('goals: each of the five goals saves, with suggested targets, and the heade
     const g = await page.evaluate(() => state.goals);
     await tab('today');
     const head = await page.evaluate(() => document.body.innerText);
-    check(g.goalType === goal && g.targetCalories > 1200 && g.targetProtein > 0 && g.targetCarbs > 0 && g.targetFat > 0 && head.includes(labels[goal]),
-      `${goal}: saved with targets (${g.targetCalories} kcal) and the header says ${labels[goal]}`, {goal: g.goalType, kcal: g.targetCalories});
+    check(
+      g.goalType === goal &&
+        g.targetCalories > 1200 &&
+        g.targetProtein > 0 &&
+        g.targetCarbs > 0 &&
+        g.targetFat > 0 &&
+        head.includes(labels[goal]),
+      `${goal}: saved with targets (${g.targetCalories} kcal) and the header says ${labels[goal]}`,
+      {goal: g.goalType, kcal: g.targetCalories}
+    );
   }
   check(!errors.length, 'no errors', errors);
   await ctx.close();
@@ -342,21 +426,51 @@ test('goals: each of the five goals saves, with suggested targets, and the heade
 test('coach: the check-in and a chat reply show, and a suggested target change asks first and applies', async browser => {
   const {page, ctx, errors, tab} = await openApp(browser);
   await tab('coach');
-  await page.evaluate(() => (window.__coachReply = {kind: 'checkin', text: '**Yesterday** went well.\n- Carbs were short: add 80g oats.', actions: []}));
+  await page.evaluate(
+    () =>
+      (window.__coachReply = {
+        kind: 'checkin',
+        text: '**Yesterday** went well.\n- Carbs were short: add 80g oats.',
+        actions: []
+      })
+  );
   await page.click('#coach-checkin');
   await page.waitForTimeout(500);
-  const ci = await page.evaluate(() => ({text: document.querySelector('#view-coach').innerText, sent: window.__cloud.coach[0]}));
-  check(/Yesterday went well/.test(ci.text) && /add 80g oats/.test(ci.text), 'the check-in shows, formatted', ci.text.slice(0, 120));
-  check(ci.sent && ci.sent.mode === 'checkin' && ci.sent.summary && ci.sent.today === '2026-12-04', 'it sends the day’s summary to the coach', ci.sent && Object.keys(ci.sent));
-  await page.evaluate(() => (window.__coachReply = {kind: 'message', text: 'Try more carbs.', used: 2, limit: 10,
-    actions: [{type: 'set_targets', calories: 2800, carbs: 330}]}));
+  const ci = await page.evaluate(() => ({
+    text: document.querySelector('#view-coach').innerText,
+    sent: window.__cloud.coach[0]
+  }));
+  check(
+    /Yesterday went well/.test(ci.text) && /add 80g oats/.test(ci.text),
+    'the check-in shows, formatted',
+    ci.text.slice(0, 120)
+  );
+  check(
+    ci.sent && ci.sent.mode === 'checkin' && ci.sent.summary && ci.sent.today === '2026-12-04',
+    'it sends the day’s summary to the coach',
+    ci.sent && Object.keys(ci.sent)
+  );
+  await page.evaluate(
+    () =>
+      (window.__coachReply = {
+        kind: 'message',
+        text: 'Try more carbs.',
+        used: 2,
+        limit: 10,
+        actions: [{type: 'set_targets', calories: 2800, carbs: 330}]
+      })
+  );
   await page.locator('#view-coach [data-coach-open]').first().click();
   await page.waitForTimeout(300);
   await page.fill('#coach-input', 'How am I doing?');
   await page.evaluate(() => $('coach-form').requestSubmit());
   await page.waitForTimeout(600);
   const chat = await page.evaluate(() => [...document.querySelectorAll('.cb-msg')].map(m => m.textContent));
-  check(chat.some(t => /How am I doing/.test(t)) && chat.some(t => /Try more carbs/.test(t)), 'your message and the reply show in the chat', chat);
+  check(
+    chat.some(t => /How am I doing/.test(t)) && chat.some(t => /Try more carbs/.test(t)),
+    'your message and the reply show in the chat',
+    chat
+  );
   await page.locator('[data-coach-act]').last().click();
   await page.waitForTimeout(200);
   const asked = await page.evaluate(() => !!document.querySelector('.confirm-ov'));
@@ -373,9 +487,17 @@ test('coach: the check-in and a chat reply show, and a suggested target change a
 test('tips: show once per screen, go away with Got it, and stay away after reopening', async browser => {
   const {page, ctx, errors, tab} = await openApp(browser, {tips: true});
   await tab('today');
-  const tip = () => page.evaluate(() => { const b = $('tip-bar'); return b && !b.hidden ? b.dataset.tip : null; });
+  const tip = () =>
+    page.evaluate(() => {
+      const b = $('tip-bar');
+      return b && !b.hidden ? b.dataset.tip : null;
+    });
   check((await tip()) === 'insights', 'Today first suggests Food Insights', await tip());
-  const covers = await page.evaluate(() => { const t = $('tip-bar').getBoundingClientRect(), n = $('tabbar').getBoundingClientRect(); return t.bottom <= n.top; });
+  const covers = await page.evaluate(() => {
+    const t = $('tip-bar').getBoundingClientRect(),
+      n = $('tabbar').getBoundingClientRect();
+    return t.bottom <= n.top;
+  });
   check(covers, 'the tip sits above the tab bar, not over it');
   await page.click('#tip-bar [data-tip-go]');
   await page.waitForTimeout(400);
@@ -405,7 +527,11 @@ test('a narrow phone (320 px): nothing spills sideways on any tab', async browse
     await tab(t);
     wide[t] = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   }
-  check(Object.values(wide).every(x => x <= 0), 'no tab is wider than the screen', wide);
+  check(
+    Object.values(wide).every(x => x <= 0),
+    'no tab is wider than the screen',
+    wide
+  );
   check(!errors.length, 'no errors', errors);
   await ctx.close();
 });

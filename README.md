@@ -74,5 +74,8 @@ readings, Food Insights totals, exercise, tips, and a 320 px phone.
 
 The `tests/` folder and `package.json` are for checking only: the app never loads them and phones never download them.
 
+Code style: `npm run format` (Prettier, the same settings as Milestone: `.prettierrc.json`; here it is at
+`/opt/node-tools/node_modules/prettier/bin/prettier.cjs`). Long lines are only text and HTML strings.
+
 Then bump `SHELL` in `sw.js`, commit and push to `main`. Phones pick up the new version when the app is closed and
 reopened.
