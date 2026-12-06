@@ -35,16 +35,14 @@ async function openApp(browser, opts = {}) {
   });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
+  // each test has its own new browser context, so the phone's storage starts empty; this fills in the starting
+  // values only where nothing is stored yet, so reopening the app (page.reload) keeps what the app saved
   await page.addInitScript(
     ([tips, store]) => {
+      const seed = (k, v) => localStorage.getItem(k) === null && localStorage.setItem(k, v);
       try {
-        if (!sessionStorage.getItem('test-started')) {
-          sessionStorage.setItem('test-started', '1');
-          localStorage.clear();
-          if (!tips)
-            localStorage.setItem('momentum-tips', JSON.stringify({insights: 1, fold: 1, edit: 1, readings: 1}));
-          Object.keys(store || {}).forEach(k => localStorage.setItem(k, store[k]));
-        }
+        if (!tips) seed('momentum-tips', JSON.stringify({insights: 1, fold: 1, edit: 1, readings: 1}));
+        Object.keys(store || {}).forEach(k => seed(k, store[k]));
       } catch (e) {}
     },
     [!!opts.tips, opts.store]
