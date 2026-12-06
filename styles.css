@@ -3931,3 +3931,32 @@ nav.tabbar svg {
 .why-steps b {
   color: var(--fg);
 }
+
+/* Past planned sessions not logged: a row in their day on Exercise (exercise.js) and a reminder on Today */
+.exrow.notlogged .exname {
+  color: var(--muted);
+}
+.did-btns {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.did-btns .btn {
+  min-height: 40px;
+}
+.did-nudge {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.did-nudge b {
+  color: var(--accent);
+  white-space: nowrap;
+}

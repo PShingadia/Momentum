@@ -317,18 +317,31 @@ function realSessionsOn(d) {
     return x.date === d && !state.pendingDeletes[x.id];
   });
 }
+/* The day's sessions: what was logged, plus the routine's planned sessions for today and later (the plan).
+   Once a day has passed, a planned session counts only if it was logged: one not logged and not skipped is
+   "unconfirmed" (unconfirmedOn) and Today asks "Did you do it?" (Yes logs it, No marks it missed). Logging a
+   session of the same name, from here or from Milestone, takes the planned one's place with the real figures. */
 function sessionsOn(d) {
   var out = realSessionsOn(d).map(function (x) {
     return Object.assign({}, x, {virtual: false});
   });
-  var p = planFor(d),
+  return d >= todayStr() ? out.concat(plannedOn(d, out)) : out;
+}
+/* Past planned sessions not logged and not skipped (missed, or done but not logged). */
+function unconfirmedOn(d) {
+  return d < todayStr() ? plannedOn(d, realSessionsOn(d)) : [];
+}
+/* The routine's sessions for a day that nothing logged has taken the place of, and that weren't skipped. */
+function plannedOn(d, logged) {
+  var out = [],
+    p = planFor(d),
     start = state.plan && state.plan.startDate;
   if (p && p.length && (!start || d >= start) && !isAway(d)) {
     p.forEach(function (type) {
       var key = slugify(type);
       if (isSkipped('ex', d, key)) return;
       if (
-        out.some(function (r) {
+        logged.some(function (r) {
           return sameType(r.type, type);
         })
       )
@@ -349,6 +362,12 @@ function sessionsOn(d) {
   }
   return out;
 }
+/* Sessions actually done between two days: logged ones only (today's plan isn't done until it's logged). */
+function doneIn(a, b) {
+  return sessionsIn(a, b).filter(function (x) {
+    return !x.virtual;
+  });
+}
 function sessionsIn(a, b) {
   var out = [];
   for (var d = a; d <= b; d = addDays(d, 1)) out = out.concat(sessionsOn(d));
@@ -358,7 +377,7 @@ function sessionById(id) {
   if (id.indexOf('v|') === 0) {
     var d = id.split('|')[1];
     return (
-      sessionsOn(d).filter(function (s) {
+      plannedOn(d, realSessionsOn(d)).filter(function (s) {
         return s.id === id;
       })[0] || null
     );

@@ -762,6 +762,111 @@ test('calories: active calories, and every day’s target explained so the steps
   await ctx.close();
 });
 
+test('routine: a past planned session counts only if logged or confirmed; today’s plan still counts', async browser => {
+  const {page, ctx, errors, tab, run} = await openApp(browser);
+  // TODAY is a Friday: a walk planned on Fridays and Wednesdays, gym on Mondays; the routine started weeks ago
+  await run(() => {
+    state.plan = {
+      mon: ['Gym'],
+      tue: [],
+      wed: ['Walk'],
+      thu: [],
+      fri: ['Walk'],
+      sat: [],
+      sun: [],
+      startDate: '2026-10-01'
+    };
+    state.exercise = [];
+    renderToday();
+  });
+  const t = await page.evaluate(() => ({
+    today: sessionsOn(todayStr()).map(s => s.type + (s.virtual ? '?' : '')),
+    wed: sessionsOn('2026-12-02').length,
+    ask: unconfirmedIn(addDays(todayStr(), -ASK_DAYS), addDays(todayStr(), -1)).map(s => s.type + ' ' + s.date),
+    wedTarget: dayTargetsFor('2026-12-02'),
+    card: ($('today-content').querySelector('.did-nudge') || {}).textContent || '',
+    count: $('hero-stats').textContent
+  }));
+  check(t.today.join() === 'Walk?', 'today’s planned walk still counts as the plan', t.today);
+  check(t.wed === 0 && t.wedTarget.rest, 'Wednesday’s walk, not logged: not counted, so a rest day', t.wedTarget);
+  check(
+    t.ask.join() === 'Walk 2026-11-27,Gym 2026-11-30,Walk 2026-12-02',
+    'Today asks about the last 7 days’ unlogged sessions',
+    t.ask
+  );
+  check(/3 planned sessions not logged/.test(t.card), 'Today shows a one-line reminder: 3 not logged', t.card);
+  // Yes: logged with the planned figures, Undo takes it away again
+  // the reminder opens the week of the first one (21–27 Nov) on Exercise, with the session in its own day
+  await tab('today');
+  await page.click('#today-content [data-did-check]');
+  await page.waitForTimeout(300);
+  const wk = await page.evaluate(() => ({
+    tab: document.querySelector('.view.active').id,
+    ws: state.exWeekStart,
+    rows: [...document.querySelectorAll('#exercise-list .did-row')].map(
+      r => r.closest('section').querySelector('.exday-tot').textContent
+    )
+  }));
+  check(
+    wk.tab === 'view-exercise' && wk.ws === '2026-11-21' && wk.rows.length === 3 && /27 Nov/.test(wk.rows[2]),
+    'the reminder opens that week, each unlogged session in its own day (older ones can be answered too)',
+    wk
+  );
+  await page.click('#exercise-list [data-did-no="v|2026-11-27|walk"]');
+  await page.waitForTimeout(400);
+  await page.click('#ex-week-next');
+  await page.waitForTimeout(200);
+  await page.click('#exercise-list [data-did-yes="v|2026-12-02|walk"]');
+  await page.waitForTimeout(400);
+  const yes = await page.evaluate(() => ({s: sessionsOn('2026-12-02'), rest: dayTargetsFor('2026-12-02').rest}));
+  check(
+    yes.s.length === 1 && !yes.s[0].virtual && yes.s[0].type === 'Walk' && !yes.rest,
+    'Yes: the walk is logged and counts',
+    yes.s
+  );
+  // No: marked missed, not counted
+  await page.click('#exercise-list [data-did-no="v|2026-11-30|gym"]');
+  await page.waitForTimeout(400);
+  const no = await page.evaluate(() => ({
+    mon: sessionsOn('2026-11-30').length,
+    ask: unconfirmedIn('2026-11-28', '2026-12-03').length,
+    card: (renderToday(), !!$('today-content').querySelector('.did-nudge'))
+  }));
+  check(
+    no.mon === 0 && no.ask === 0 && !no.card,
+    'No: marked missed, and the reminder goes when nothing is left to ask',
+    no
+  );
+  // a longer walk logged under the planned name replaces the plan with its own calories
+  await run(() => {
+    state.exercise.push({
+      id: 'long',
+      date: todayStr(),
+      type: 'walk',
+      durationMin: 134,
+      intensity: 'moderate',
+      caloriesBurned: 595,
+      source: 'milestone'
+    });
+    renderToday();
+  });
+  const long = await page.evaluate(() => sessionsOn(todayStr()).map(s => [s.type, s.caloriesBurned, !!s.virtual]));
+  check(
+    long.length === 1 && long[0][1] === 595 && !long[0][2],
+    'a longer walk logged today takes the plan’s place with its real calories',
+    long
+  );
+  // the Exercise tab shows unlogged sessions in the week on screen
+  await run(() => removeSkip('ex', '2026-11-30', 'gym'), null, 300);
+  await tab('exercise');
+  const ex = await page.evaluate(() =>
+    [...document.querySelectorAll('#exercise-list .did-row .exname')].map(b => b.textContent)
+  );
+  check(ex.join() === 'Gym', 'the Exercise tab lists this week’s unlogged session', ex);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
 /* ---------- the AI coach (a stand-in for the coach function) ---------- */
 test('coach: the check-in and a chat reply show, and a suggested target change asks first and applies', async browser => {
   const {page, ctx, errors, tab} = await openApp(browser);

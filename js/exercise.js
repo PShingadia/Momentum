@@ -2,6 +2,58 @@
    The app's scripts share one global scope; load order is set in index.html (core first, main last). */
 'use strict';
 // ---------- EXERCISE ----------
+/* Past planned sessions not logged (unconfirmedOn in core.js) sit in their own day on this tab with "Did you do
+   it?": Yes logs it with the planned figures, No marks it missed; both can be undone. Today shows a one-line
+   reminder for the last ASK_DAYS days that opens the right week here. Older ones not answered simply don't count. */
+var ASK_DAYS = 7;
+function unconfirmedIn(a, b) {
+  var out = [],
+    y = addDays(todayStr(), -1);
+  for (var d = a; d <= b && d <= y; d = addDays(d, 1)) out = out.concat(unconfirmedOn(d));
+  return out;
+}
+function didRowHtml(s) {
+  var id = escapeHtml(s.id);
+  return (
+    '<div class="exrow notlogged did-row"><span class="exic">' +
+    getExerciseIcon(s.type) +
+    '</span><div class="exmain"><div class="exname">' +
+    escapeHtml(s.type) +
+    '</div><div class="exsub">Did you do it?</div></div><div class="did-btns"><button type="button" class="btn small" data-did-no="' +
+    id +
+    '">No</button><button type="button" class="btn small primary" data-did-yes="' +
+    id +
+    '">Yes</button></div></div>'
+  );
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-did-yes], [data-did-no]');
+  if (!b) return;
+  var s = sessionById(b.dataset.didYes || b.dataset.didNo);
+  if (!s) return;
+  if (b.dataset.didYes)
+    DB.collection('exercise')
+      .add({
+        date: s.date,
+        type: s.type,
+        durationMin: s.durationMin,
+        intensity: s.intensity,
+        caloriesBurned: s.caloriesBurned,
+        notes: 'Done, from your routine',
+        loggedAt: new Date().toISOString()
+      })
+      .then(function (r) {
+        showToast(s.type + ' counted on ' + shortDate(s.date) + '.', function () {
+          DB.collection('exercise').doc(r.id).delete();
+        });
+      });
+  else {
+    addSkip('ex', s.date, s.key, {type: s.type, reason: 'missed'});
+    showToast(s.type + ' marked as missed on ' + shortDate(s.date) + '.', function () {
+      removeSkip('ex', s.date, s.key);
+    });
+  }
+});
 function renderExercise() {
   try {
     fillActivityList();
@@ -23,7 +75,7 @@ function renderExercise() {
     return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
   });
   var done = items.filter(function (x) {
-      return x.date <= today;
+      return x.date <= today && !x.virtual;
     }),
     goal = state.goals ? num(state.goals.weeklyExerciseGoal) : 0;
   var mins = done.reduce(function (s, x) {
@@ -36,8 +88,8 @@ function renderExercise() {
     '</div><div class="label">days trained · ' +
     mins +
     ' min</div></div>' +
-    '<p class="hint">Sessions come from your routine and count as done once the day arrives. Tap a session to edit it, or <b>⋯</b> to move or skip it.</p>';
-  if (!items.length) {
+    '<p class="hint">Your routine plans the sessions. Once a day has passed, only the ones you logged (or said yes to) count. Tap a session to edit it, or <b>⋯</b> to move or skip it.</p>';
+  if (!items.length && !unconfirmedIn(ws, we).length) {
     $('exercise-list').innerHTML = '<div class="empty" style="padding:16px 8px">No sessions this week.</div>';
     return;
   }
@@ -79,7 +131,12 @@ function renderExercise() {
       dk = day.reduce(function (s, x) {
         return s + num(x.caloriesBurned);
       }, 0);
-    var cls = 'exday' + (d === today ? ' today' : '') + (d > today ? ' future' : '') + (!day.length ? ' rest' : '');
+    var ask = unconfirmedOn(d),
+      cls =
+        'exday' +
+        (d === today ? ' today' : '') +
+        (d > today ? ' future' : '') +
+        (!day.length && !ask.length ? ' rest' : '');
     html +=
       '<section class="' +
       cls +
@@ -97,12 +154,14 @@ function renderExercise() {
           dm +
           ' min' +
           (dk ? ' · ' + Math.round(dk) + ' kcal' : '')
-        : 'Rest day') +
+        : ask.length
+          ? 'Nothing logged'
+          : 'Rest day') +
       '</div></div>';
     html +=
       day
         .map(function (x) {
-          var future = x.date > today,
+          var future = x.virtual,
             id = escapeHtml(x.id),
             sets = (x.sets || [])
               .map(function (s) {
@@ -146,7 +205,9 @@ function renderExercise() {
             '</div></div>'
           );
         })
-        .join('') + '</section>';
+        .join('') +
+      ask.map(didRowHtml).join('') +
+      '</section>';
   }
   $('exercise-list').innerHTML = html;
 }

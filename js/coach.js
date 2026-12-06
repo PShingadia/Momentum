@@ -37,7 +37,7 @@ function coachSummary() {
       sessions: ss.map(function (s) {
         return (
           s.type +
-          (s.virtual ? ' (routine, assumed done)' : '') +
+          (s.virtual ? ' (planned, not yet logged)' : '') +
           (s.notes && /^Moved/.test(s.notes) ? ' (' + s.notes + ')' : '')
         );
       })

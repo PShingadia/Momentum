@@ -43,6 +43,11 @@ Development", for refinements and fixes.
   checks `document.hidden` / `visibilityState` (or carries a `battery:` note saying how it stops); no polling (sync
   happens on opening the app); no endless animations at rest. The "battery" tests check all of this; keep them passing
   and extend them for anything new that repeats, animates or uses the network.
+- Routine: planned sessions are the plan for today and later. Once a day has passed, a planned session counts only
+  if logged (a logged session of the same name, e.g. from Milestone, takes its place with real figures); unlogged
+  ones sit in their day on Exercise with "Did you do it?" (Yes logs it, No marks it missed), and Today shows a
+  one-line reminder for the last 7 days (`unconfirmedOn` in core.js, `didRowHtml` in exercise.js). Sessions done
+  (`doneIn`) never include today's plan until it's logged. Burned calories are active calories ((MET − 1) × kg × h).
 - Data safety: every delete or overwrite asks first (`confirmDialog`) and can be undone (change history in `db.js`,
   ⚙ › Undo & restore). Keep it that way for anything new.
 
@@ -60,5 +65,6 @@ Development", for refinements and fixes.
   personal scales, automatic meal history), `217e32d` (v40, before the saved meals redesign),
   `405378d` (v45, before the tests, tips and tidy-up), `2eecb9b` (v46 with the full checks, before the code was
   unpacked), `c2e93a7` (v47, before Food Insights and voice got their own files), `3176c84` (v48, before food.js was split),
-  `cda9229` (v49, before the day and week calendar), `7701650` (v50, before the calendar's Today button), `fdd4345` (v51 with fixed tests, before the battery checks).
+  `cda9229` (v49, before the day and week calendar), `7701650` (v50, before the calendar's Today button), `fdd4345` (v51 with fixed tests, before the battery checks), `b8b6e11` (v52, before the calorie fixes),
+  `f8438aa` (v53, before a past planned session needed logging to count).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

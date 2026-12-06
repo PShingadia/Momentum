@@ -147,7 +147,7 @@ function buildChecklistHtml(p) {
     });
   } else {
     ss.forEach(function (s) {
-      var msg = s.virtual ? 'Counts as done from your routine.' : 'Logged.';
+      var msg = s.virtual ? 'Planned: log it when you’ve done it.' : 'Logged.';
       if (build && s.virtual && hour < 17 && !/walk/i.test(s.type))
         msg += ' Have some carbs 1–2 hours before, like a banana and 50g oats.';
       if (/cycl|bike|ride/i.test(s.type)) msg += ' Bike ride today: eat a bit more, such as a bagel and a banana.';
@@ -337,7 +337,7 @@ function renderToday() {
     tg = dayTargetsFor(today);
   var remaining = tg.cal - tot.cal,
     ws = startOfWeek(today);
-  var sessionsDone = distinctDates(sessionsIn(ws, today)),
+  var sessionsDone = distinctDates(doneIn(ws, today)),
     weeklyGoal = num(g.weeklyExerciseGoal);
   setHeroStats(
     '<button type="button" class="hero-stat hero-why" data-action="target-why" aria-label="How today’s calories are worked out"><div class="num">' +
@@ -355,7 +355,19 @@ function renderToday() {
     var wd = addDays(ws, i);
     if (state.weighins[wd]) weekWeighins.push(state.weighins[wd]);
   }
-  var html = '';
+  // past planned sessions not logged: a reminder that opens them on the Exercise tab
+  var ask = unconfirmedIn(addDays(today, -ASK_DAYS), addDays(today, -1)),
+    html = ask.length
+      ? '<button type="button" class="card did-nudge" data-did-check="' +
+        ask[0].date +
+        '"><span>' +
+        ask.length +
+        ' planned session' +
+        (ask.length === 1 ? '' : 's') +
+        ' not logged. Did you do ' +
+        (ask.length === 1 ? 'it' : 'them') +
+        '?</span><b>Check ›</b></button>'
+      : '';
 
   var pct = tg.cal > 0 ? clamp(tot.cal / tg.cal, 0, 1.3) : 0,
     good = pct <= 0.9;
@@ -614,7 +626,7 @@ function analyzeWeek() {
     else if (n - pl >= 5) wins.push('Protein on target ' + (n - pl) + ' of ' + n + ' days.');
   }
   var goalS = num(g.weeklyExerciseGoal),
-    sess = distinctDates(sessionsIn(addDays(today, -6), today));
+    sess = distinctDates(doneIn(addDays(today, -6), today));
   var history =
     (state.plan && state.plan.startDate && state.plan.startDate <= addDays(today, -7)) ||
     state.exercise.some(function (x) {
@@ -751,7 +763,7 @@ function buildWeekReport(an) {
     lines.push(
       'Food: ' + Math.round(cal) + ' kcal, ' + Math.round(p) + 'g protein, ' + Math.round(c) + 'g carbs a day'
     );
-  lines.push('Training: ' + distinctDates(sessionsIn(ls, addDays(ls, 6))) + ' sessions');
+  lines.push('Training: ' + distinctDates(doneIn(ls, addDays(ls, 6))) + ' sessions');
   if (an.wins.length) lines.push('Keep: ' + an.wins[0]);
   if (an.flags.length) lines.push('Fix: ' + an.flags[0].title + ' — ' + an.flags[0].fix);
   return lines.join('\n');
@@ -1083,4 +1095,15 @@ document.addEventListener('click', function (e) {
   renderFood();
   var w = $('food-why');
   if (w) w.scrollIntoView({block: 'center'});
+});
+
+// the "not logged" reminder: the week of the first one on the Exercise tab
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-did-check]');
+  if (!b) return;
+  goToTab('exercise');
+  state.exWeekStart = startOfWeek(b.dataset.didCheck);
+  renderExercise();
+  var r = document.querySelector('#exercise-list .did-row');
+  if (r) r.scrollIntoView({block: 'center'});
 });

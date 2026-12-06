@@ -818,7 +818,7 @@ function renderProgress() {
     }).length +
     ' / 7</div><div class="label">days weighed in</div></div>' +
     '<div class="week-stat"><div class="num">' +
-    distinctDates(sessionsIn(tw, today)) +
+    distinctDates(doneIn(tw, today)) +
     '</div><div class="label">sessions done</div></div></div>';
   var v = buildVerdict();
   $('progress-verdict').closest('.card').dataset.foldSum = v.label; // shown when the card is folded
