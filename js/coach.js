@@ -30,6 +30,27 @@ function sessionForCoach(s) {
 }
 var COACH_SESSION_RULES =
   'How sessions count: a planned session is the plan for today and later. A logged session with the same name takes its place (Milestone logs walks and rides this way, with the real miles and calories). Once a day has passed, an unlogged planned session does not count. Before proposing log_session, check that day’s sessions: never log one that is already there, and never log a walk or ride on a day Milestone already logged one unless he says it was a second, separate one. Calories are active calories; each day’s target already includes the exercise share set in his goals.';
+/* The week's calories for the coach: the same figures as This week so far (calBalance in core.js). */
+function coachWeek(t) {
+  var b = calBalance(startOfWeek(t), addDays(startOfWeek(t), 6), t);
+  return {
+    days_logged: b.logged,
+    eaten_kcal: Math.round(b.eat),
+    target_kcal: Math.round(b.tgt),
+    balance_kcal: Math.round(b.run),
+    on_track: b.on,
+    aim_kcal_a_day_for_rest_of_week: b.aim ? Math.round(b.aim) : null
+  };
+}
+/* The weight milestones for the coach (weightMilestones in core.js): each step, reached or its estimated date. */
+function coachMilestones() {
+  var ms = weightMilestones();
+  return ms
+    ? ms.items.map(function (m) {
+        return {kg: +m.kg.toFixed(1), goal: m.goal, reached: m.reached, since: m.since, estimate: m.eta};
+      })
+    : [];
+}
 function coachLimit() {
   return Math.min(25, Math.max(1, num(state.goals && state.goals.coachLimit) || 10));
 }
@@ -144,7 +165,7 @@ function coachSummary() {
       notes: g.notes || ''
     },
     rules:
-      'Rest days: target 200 kcal (50 g carbs) lower. Training week runs Saturday to Friday. Routine sessions count as done unless skipped or moved.',
+      'Rest days: target 200 kcal (50 g carbs) lower. Training week runs Saturday to Friday. Judge calories on the week so far (week_so_far), not one day: a day over then a day under is on track.',
     routine: routine,
     routine_details: plan.details || {},
     next_7_days: next7,
@@ -156,6 +177,14 @@ function coachSummary() {
       weekly_rate_kg: rr ? +rr.rate.toFixed(2) : null,
       basis: rr ? rr.basis : 'not enough weigh-ins yet'
     },
+    week_so_far: coachWeek(t),
+    milestones: coachMilestones(),
+    overload_answers: Object.keys(state.checkins)
+      .sort()
+      .slice(-8)
+      .map(function (w) {
+        return {week_from: w, added_weight_or_reps: !!state.checkins[w].overload};
+      }),
     app_analysis: {
       days_fully_logged_last7: an.days,
       issues: an.flags.slice(0, 4).map(function (f) {

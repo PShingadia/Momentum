@@ -740,6 +740,34 @@ document.addEventListener('click', function (e) {
     renderToday();
   }
 });
+/* Calories eaten against target from start up to today (days with food logged only) and what's left to the end of
+   the period: {eat, tgt, run (eaten − target), prot, logged, first, remTg, remDays, on (within calTol), aim (a day
+   for the days left to finish on target, or null if that's over 500 a day away from their targets)}. One source for
+   This week so far and the calories item in the day's to-do. */
+function calTol(t) {
+  return Math.max(150, t * 0.03);
+}
+function calBalance(start, end, today) {
+  var b = {eat: 0, tgt: 0, prot: 0, logged: 0, first: null, remTg: 0, remDays: 0};
+  for (var d = start; d <= today; d = addDays(d, 1)) {
+    var t = dayTotalsFor(d);
+    if (!t.n) continue;
+    if (!b.first) b.first = d;
+    b.eat += t.cal;
+    b.tgt += dayTargetsFor(d).cal;
+    b.prot += t.p;
+    b.logged++;
+  }
+  for (var dd = addDays(today, 1); dd <= end; dd = addDays(dd, 1)) {
+    if (isAway(dd)) continue;
+    b.remTg += dayTargetsFor(dd).cal;
+    b.remDays++;
+  }
+  b.run = b.eat - b.tgt;
+  b.on = b.logged > 0 && Math.abs(b.run) <= calTol(b.tgt);
+  b.aim = b.remDays && Math.abs(b.run / b.remDays) <= 500 ? (b.remTg - b.run) / b.remDays : null;
+  return b;
+}
 function periodSoFarHtml(today) {
   var per = 'week';
   try {
@@ -764,14 +792,11 @@ function periodSoFarHtml(today) {
     start = startOfWeek(today);
     end = addDays(start, 6);
   }
-  var groups = [],
+  var b = calBalance(start, end, today),
+    groups = [],
     gi = {},
-    eat = 0,
-    tgt = 0,
-    run = 0,
-    prot = 0,
-    logged = 0,
-    first = null;
+    run = 0;
+  if (!b.logged || !(b.tgt > 0)) return '';
   for (var d = start; d <= today; d = addDays(d, 1)) {
     var key,
       label,
@@ -796,17 +821,10 @@ function periodSoFarHtml(today) {
     if (d === today) G.today = true;
     var t = dayTotalsFor(d);
     if (!t.n) continue;
-    if (!first) first = d;
-    var g = dayTargetsFor(d);
     G.eat += t.cal;
-    G.tg += g.cal;
+    G.tg += dayTargetsFor(d).cal;
     G.n++;
-    eat += t.cal;
-    tgt += g.cal;
-    prot += t.p;
-    logged++;
   }
-  if (!logged || !(tgt > 0)) return '';
   groups.forEach(function (G) {
     if (G.n) {
       G.diff = G.eat - G.tg;
@@ -818,19 +836,14 @@ function periodSoFarHtml(today) {
     groups = groups.filter(function (G) {
       return G.n || G.today;
     });
-  var remTg = 0,
-    remDays = 0;
-  for (var dd = addDays(today, 1); dd <= end; dd = addDays(dd, 1)) {
-    if (isAway(dd)) continue;
-    remTg += dayTargetsFor(dd).cal;
-    remDays++;
-  }
-  var tolFor = function (t) {
-      return Math.max(150, t * 0.03);
-    },
-    cumT = 0,
-    tol = tolFor(tgt),
-    st = Math.abs(run) <= tol ? 'on' : run < 0 ? 'under' : 'over';
+  var eat = b.eat,
+    tgt = b.tgt,
+    prot = b.prot,
+    logged = b.logged,
+    first = b.first,
+    remDays = b.remDays;
+  var cumT = 0,
+    st = b.on ? 'on' : run < 0 ? 'under' : 'over';
   var sign = function (n) {
     return (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n));
   };
@@ -910,8 +923,8 @@ function periodSoFarHtml(today) {
             '</span><span class="wk-none">Nothing logged</span></div>'
           );
         cumT += G.tg;
-        var dt = tolFor(G.tg / G.n) * Math.sqrt(G.n),
-          rt = tolFor(cumT);
+        var dt = calTol(G.tg / G.n) * Math.sqrt(G.n),
+          rt = calTol(cumT);
         return (
           '<div class="wk-row' +
           (G.today ? ' today' : '') +
@@ -946,11 +959,11 @@ function periodSoFarHtml(today) {
     fmt(tgt / logged) +
     '.' +
     (remDays
-      ? Math.abs(run / remDays) <= 500
+      ? b.aim != null
         ? ' To finish the ' +
           per +
           ' on target, aim for about <b>' +
-          fmt((remTg - run) / remDays) +
+          fmt(b.aim) +
           ' kcal</b> a day on the ' +
           remDays +
           ' day' +

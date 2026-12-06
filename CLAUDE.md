@@ -63,7 +63,10 @@ Before committing, go through the change and say in the reply that it was done:
   have passed (`plannedDaysIn` in core.js), never the full weekly goal on a rolling 7 days. Weight milestones:
   `weightMilestones()` (hero and Progress › Milestones). Progressive overload is one tap a week, not logged sets
   (Pravin doesn't want to log sets): Saturday's briefing asks about last week (`checkins`, `overloadRun`). The plateau
-  detector picks one fix: sleep, then training, then calories.
+  detector picks one fix: sleep, then training, then calories. Calories are judged on the week too: the to-do's calories
+  item is done when today or the week so far is on target (`calBalance` in core.js, the same figures as This week so
+  far), and the coach is sent `week_so_far`, `milestones` and `overload_answers`.
+- Tab bar: flat on the bottom edge, full width, the iPhone home-bar space inside it (Pravin, 6 Dec).
 - Phone storage: the phone copy lives in localStorage (about 5 MB on an iPhone). ⚙ › Account & data shows how full
   it is (`phoneStore` in goals.js), and Today flags it at 50% (`STORE_WARN`): then move `db.js`'s phone copy to
   IndexedDB, as Xpense Trak does. Pravin asked to be told at 50% so it can be fixed in good time.
@@ -85,5 +88,5 @@ Before committing, go through the change and say in the reply that it was done:
   `405378d` (v45, before the tests, tips and tidy-up), `2eecb9b` (v46 with the full checks, before the code was
   unpacked), `c2e93a7` (v47, before Food Insights and voice got their own files), `3176c84` (v48, before food.js was split),
   `cda9229` (v49, before the day and week calendar), `7701650` (v50, before the calendar's Today button), `fdd4345` (v51 with fixed tests, before the battery checks), `b8b6e11` (v52, before the calorie fixes),
-  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector), `84e6b9b` (v58, before macros in the meal headers).
+  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector), `84e6b9b` (v58, before macros in the meal headers), `c722bfe` (v59, before the week-aware calories item and the flat tab bar).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

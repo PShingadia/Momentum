@@ -185,12 +185,32 @@ function buildChecklistHtml(p) {
   var eaten = Math.round(p.consumedCal),
     target = Math.round(p.targetCal),
     diff = target - eaten;
-  var calDone = build ? diff <= 100 && diff >= -250 : Math.abs(diff) <= 100;
+  /* Calories count as done when today is on target, or when the week so far is (calBalance in core.js, the same
+     figures as This week so far): a day over followed by a day under is on track, not two misses. */
+  var dayOn = build ? diff <= 100 && diff >= -250 : Math.abs(diff) <= 100,
+    wkB = calBalance(startOfWeek(today), addDays(startOfWeek(today), 6), today),
+    weekOn = wkB.on && wkB.logged >= 2,
+    calDone = dayOn || weekOn,
+    aimTxt = wkB.aim
+      ? 'aim for about ' + Math.round(wkB.aim).toLocaleString('en-GB') + ' kcal a day for the rest of the week'
+      : '';
   var proteinGap = Math.round(p.targetProtein - p.consumedProtein),
+    proteinTip = proteinGap > 15 ? ' Still ' + proteinGap + 'g protein short: add a scoop of whey.' : '',
     calMsg;
   if (eaten === 0) calMsg = 'Log meals as you eat and I’ll tell you if you’re under or over.';
-  else if (calDone)
-    calMsg = 'On target.' + (proteinGap > 15 ? ' Still ' + proteinGap + 'g protein short: add a scoop of whey.' : '');
+  else if (dayOn) calMsg = 'On target.' + proteinTip;
+  else if (weekOn)
+    calMsg =
+      '<b>' +
+      Math.abs(diff) +
+      ' kcal ' +
+      (diff > 0 ? 'under' : 'over') +
+      ' today, but on track for the week (' +
+      (wkB.run > 0 ? '+' : wkB.run < 0 ? '−' : '±') +
+      Math.abs(Math.round(wkB.run)) +
+      ').</b>' +
+      (aimTxt ? ' To stay there, ' + aimTxt + '.' : '') +
+      proteinTip;
   else if (diff > 0) {
     var opts = (proteinGap > 15 ? [{n: 'a scoop of whey', k: 116}] : []).concat(
       build
@@ -222,7 +242,10 @@ function buildChecklistHtml(p) {
       '<b>' +
       diff +
       ' kcal under.</b> ' +
-      (hour >= 21 ? 'Too late to fix tonight. Tomorrow, add: ' + fix : 'Fix: ' + fix) +
+      (hour >= 21
+        ? 'Too late to fix tonight. ' +
+          (aimTxt ? 'To finish the week on target, ' + aimTxt + '.' : 'Tomorrow, add: ' + fix)
+        : 'Fix: ' + fix) +
       (proteinGap > 15 ? ' (You’re also ' + proteinGap + 'g short on protein.)' : '');
   } else
     calMsg =

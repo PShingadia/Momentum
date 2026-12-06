@@ -21,7 +21,7 @@ units and goal (Lose weight, Maintain, Build muscle & stay lean, Build muscle / 
 | `foodsearch.js` | Open Food Facts search and barcode scanning. |
 | `commonfoods.js` | Everyday UK foods with typical portions. |
 | `js/errors.js` | Catches anything that breaks and keeps it for ⚙ › App problems (loaded first). |
-| `js/core.js` | Shared state and helpers; routine (sessions, automatic meals, skips, away dates); targets and totals; tabs. |
+| `js/core.js` | Shared state and helpers; the calorie balance for a period (`calBalance`, used by This week so far, the to-do and the coach); routine (sessions, automatic meals, skips, away dates); targets and totals; tabs. |
 | `js/today.js` | Hero card (goal bar with milestone ticks and the next one), Today screen, the coaching engine (flags and wins for each goal: training this week against the routine, the plateau detector), the Saturday overload question (`checkins`), skipping and moving sessions. |
 | `js/calendar.js` | The calendar that drops down from the day (Food) or the week (Exercise): month and year picker, a dot per day for how it went against the calorie target, or for a session. |
 | `js/food.js` | Food tab: the day's log by meal (each header shows the meal's kcal, protein, carbs and fat; tap to edit, delete, add again, copy a day) and the Add food form (servings, macros, favourites). |

@@ -255,6 +255,69 @@ test('meal headers: each meal shows its calories, protein, carbs and fat', async
   await ctx.close();
 });
 
+test('calories to-do: a day under after a day over counts as done when the week is on track', async browser => {
+  const {page, ctx, errors, run, tab} = await openApp(browser, {today: '2026-12-06'});
+  // Saturday 258 over, Sunday 303 under: the week is 45 under
+  await run(
+    () => {
+      [
+        ['2026-12-05', 258],
+        ['2026-12-06', -303]
+      ].forEach(([d, off]) => {
+        const need = Math.round(dayTargetsFor(d).cal + off - dayTotalsFor(d).cal);
+        DB.collection('food').add({
+          date: d,
+          meal: 'snack',
+          description: 'Balance',
+          calories: need,
+          protein: 0,
+          carbs: 0,
+          fat: 0
+        });
+      });
+    },
+    null,
+    800
+  );
+  await tab('today');
+  const r = await page.evaluate(() => {
+    const it = [...document.querySelectorAll('.check-item')].find(x =>
+      /^Calories:/.test(x.querySelector('.check-label').textContent)
+    );
+    const wk = calBalance(startOfWeek(todayStr()), addDays(startOfWeek(todayStr()), 6), todayStr());
+    return {
+      done: it.classList.contains('done'),
+      msg: it.querySelector('.check-msg').textContent,
+      run: Math.round(wk.run),
+      coach: coachSummary().week_so_far
+    };
+  });
+  check(r.run === -45, 'the week so far is 45 under', r.run);
+  check(
+    r.done && /303 kcal under today, but on track for the week \(−45\)/.test(r.msg),
+    'calories: done, with the week’s balance',
+    r.msg
+  );
+  check(
+    r.coach && r.coach.balance_kcal === -45 && r.coach.on_track === true,
+    'the coach is told the same week',
+    r.coach
+  );
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('tab bar: sits flat on the bottom edge', async browser => {
+  const {page, ctx, errors} = await openApp(browser);
+  const b = await page.evaluate(() => ({
+    bottom: Math.round($('tabbar').getBoundingClientRect().bottom),
+    h: innerHeight
+  }));
+  check(b.bottom === b.h, 'the bar touches the bottom of the screen', b);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
 /* ---------- phone storage ---------- */
 test('storage: ⚙ shows how full the phone store is, and Today flags it at half full', async browser => {
   let {page, ctx, errors, tab} = await openApp(browser);
