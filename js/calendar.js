@@ -44,7 +44,7 @@ function calExMark(d) {
 
 /* Opens (or, when already open from this label, closes) the calendar under a day or week label.
    o: {label: the label button, sel: the chosen day, week: true to mark whole weeks, mark: fn(day) -> class,
-   legend: html under the dates, pick: fn(day)} */
+   legend: html under the dates, pick: fn(day)}. A Today (or This week) button shows when away from today. */
 function calToggle(o) {
   if (CAL.opts && CAL.opts.label === o.label) return calClose();
   calClose();
@@ -84,6 +84,11 @@ function calDraw() {
     (month ? 'month' : 'year') +
     '">›</button></span></div>';
   h += month ? calMonthHtml(o) : calYearHtml();
+  var foot = (month && o.legend) || '';
+  if (calAway())
+    foot +=
+      '<button type="button" class="cal-today" data-cal="today">' + (o.week ? 'This week' : 'Today') + '</button>';
+  if (foot) h += '<div class="cal-foot">' + foot + '</div>';
   pop.innerHTML = h;
   // keep all of it on screen, clear of the tab bar (scroll-margin in styles.css)
   pop.scrollIntoView({block: 'nearest', behavior: 'smooth'});
@@ -121,7 +126,15 @@ function calMonthHtml(o) {
     }
     h += '</div>';
   }
-  return h + (o.legend || '');
+  return h;
+}
+/* Away from today: another day or week is chosen, or another month or the year picker is showing. */
+function calAway() {
+  var o = CAL.opts,
+    t = todayStr(),
+    now = parseDateStr(t);
+  var chosen = o.week ? o.sel !== startOfWeek(t) : o.sel !== t;
+  return chosen || CAL.view !== 'month' || CAL.year !== now.getFullYear() || CAL.month !== now.getMonth();
 }
 function calYearHtml() {
   return (
@@ -150,9 +163,9 @@ document.addEventListener('click', function (e) {
   }
   var b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.calDay) {
+  if (b.dataset.calDay || b.dataset.cal === 'today') {
     var pick = CAL.opts.pick,
-      d = b.dataset.calDay;
+      d = b.dataset.calDay || todayStr();
     calClose();
     pick(d);
     return;

@@ -379,6 +379,8 @@ test('calendar: tap the day to pick another, with a dot for how each day went', 
     r
   );
   check(r.expanded === 'true', 'the label says the calendar is open');
+  const noToday = await page.evaluate(() => !$('cal-pop').querySelector('.cal-today'));
+  check(noToday, 'no Today button while on today');
   // month and year picker, then a day
   await page.click('#cal-pop .cal-title');
   const months = await page.evaluate(() => $('cal-pop').querySelectorAll('.cal-months button').length);
@@ -399,6 +401,12 @@ test('calendar: tap the day to pick another, with a dot for how each day went', 
     'tapping a day goes straight to it and closes the calendar',
     p
   );
+  await page.click('#food-day-label');
+  await page.click('#cal-pop [data-cal="-1"]');
+  await page.click('#cal-pop .cal-today');
+  await page.waitForTimeout(250);
+  const back = await page.evaluate(() => ({open: !!$('cal-pop'), day: state.foodDate}));
+  check(!back.open && back.day === '2026-12-04', 'Today goes straight back to today', back);
   await page.click('#food-day-label');
   await page.mouse.click(6, 420); // the page margin beside the cards
   await page.waitForTimeout(200);
@@ -441,6 +449,22 @@ test('calendar: tap the day to pick another, with a dot for how each day went', 
   await page.waitForTimeout(250);
   const w = await page.evaluate(() => ({ws: state.exWeekStart, label: $('ex-week-label').textContent}));
   check(w.ws === '2026-11-07' && /7 Nov/.test(w.label), 'Exercise: tapping a day opens its week', w);
+  await page.click('#ex-week-label');
+  const tw = await page.evaluate(() => $('cal-pop').querySelector('.cal-today').textContent);
+  check(tw === 'This week', 'Exercise: away from this week, the button says This week', tw);
+  await page.click('#cal-pop .cal-today');
+  await page.waitForTimeout(250);
+  check((await page.evaluate(() => state.exWeekStart)) === '2026-11-28', 'Exercise: This week goes back to this week');
+  await page.click('#ex-week-prev');
+  await tab('today');
+  await page.click('nav.tabbar [data-tab="exercise"]');
+  await page.waitForTimeout(300);
+  const reset = await page.evaluate(() => ({ws: state.exWeekStart, label: $('ex-week-label').textContent}));
+  check(
+    reset.ws === '2026-11-28' && reset.label === 'This week',
+    'Exercise: tapping its tab opens this week, as Food opens today',
+    reset
+  );
   check(!errors.length, 'no errors', errors);
   await ctx.close();
   // fits a narrow phone

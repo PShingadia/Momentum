@@ -56,5 +56,5 @@ Development", for refinements and fixes.
   personal scales, automatic meal history), `217e32d` (v40, before the saved meals redesign),
   `405378d` (v45, before the tests, tips and tidy-up), `2eecb9b` (v46 with the full checks, before the code was
   unpacked), `c2e93a7` (v47, before Food Insights and voice got their own files), `3176c84` (v48, before food.js was split),
-  `cda9229` (v49, before the day and week calendar).
+  `cda9229` (v49, before the day and week calendar), `7701650` (v50, before the calendar's Today button).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

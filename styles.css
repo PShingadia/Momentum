@@ -1015,13 +1015,29 @@ details.more summary {
 .cal-dot.dot {
   background: var(--muted);
 }
+.cal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 4px 4px 0;
+}
+.cal-foot .cal-today {
+  margin-left: auto;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 14px;
+}
 .cal-key {
   display: flex;
-  justify-content: center;
-  gap: 14px;
+  gap: 12px;
   font-size: 11px;
   color: var(--muted);
-  padding-top: 4px;
 }
 .cal-key span {
   display: inline-flex;

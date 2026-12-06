@@ -981,7 +981,12 @@ function goToTab(name) {
     $('food-meal').value = defaultMeal();
     renderFood();
   }
-  if (name === 'exercise' && !state.editingExerciseId) $('ex-date').value = todayStr();
+  if (name === 'exercise' && !state.editingExerciseId) {
+    // like Food, the tab opens on now: this week
+    state.exWeekStart = startOfWeek(todayStr());
+    $('ex-date').value = todayStr();
+    renderExercise();
+  }
   if (name === 'progress') {
     $('pw-date').value = todayStr();
     prefillWeighin();
