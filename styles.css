@@ -34,8 +34,8 @@ body {
   font: 14px/1.45 var(--font-body);
   color: var(--fg);
   background: radial-gradient(900px 520px at 110% -10%, rgba(198, 244, 50, 0.09), transparent 60%), var(--bg);
-  padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px))
-    calc(90px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) calc(var(--tab-bottom) + 90px)
+    max(16px, env(safe-area-inset-left, 0px));
   min-height: 100vh;
 }
 [hidden] {
@@ -2137,22 +2137,29 @@ details.more summary {
 .view.active {
   display: block;
 }
-/* the tab bar sits flat on the bottom edge, full width, with the iPhone's home-bar space inside it */
+/* the tab bar floats just above the bottom edge: low over the iPhone's home bar (20 px up, or 8 px without one).
+   What sits above it (page padding, tips, toasts) is placed from the same --tab-bottom. */
+:root {
+  --tab-bottom: max(8px, calc(env(safe-area-inset-bottom, 0px) - 14px));
+}
 nav.tabbar {
   position: fixed;
   display: flex;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 22px 22px 0 0;
-  padding: 6px max(6px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px))
-    max(6px, env(safe-area-inset-left, 0px));
+  left: max(16px, env(safe-area-inset-left, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: var(--tab-bottom);
+  margin: 0 auto;
+  max-width: 448px;
+  border-radius: 22px;
+  padding: 6px;
   z-index: 10;
-  background: rgba(22, 24, 29, 0.96);
+  background: rgba(22, 24, 29, 0.92);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
-  border-top: 1px solid var(--border);
-  box-shadow: 0 -10px 28px -16px rgba(0, 0, 0, 0.7);
+  border: 1px solid var(--border);
+  box-shadow:
+    0 14px 32px -14px rgba(0, 0, 0, 0.65),
+    0 2px 10px rgba(0, 0, 0, 0.5);
 }
 nav.tabbar button {
   flex: 1;
@@ -2193,7 +2200,7 @@ nav.tabbar svg {
   position: fixed;
   left: max(16px, env(safe-area-inset-left, 0px));
   right: max(16px, env(safe-area-inset-right, 0px));
-  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--tab-bottom) + 82px);
   max-width: 448px;
   margin: 0 auto;
   z-index: 9;
@@ -2221,7 +2228,7 @@ nav.tabbar svg {
   position: fixed;
   left: max(16px, env(safe-area-inset-left, 0px));
   right: max(16px, env(safe-area-inset-right, 0px));
-  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--tab-bottom) + 76px);
   max-width: 448px;
   margin: 0 auto;
   background: #f3f4f6;

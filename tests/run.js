@@ -307,13 +307,13 @@ test('calories to-do: a day under after a day over counts as done when the week 
   await ctx.close();
 });
 
-test('tab bar: sits flat on the bottom edge', async browser => {
+test('tab bar: floats low, just above the bottom edge', async browser => {
   const {page, ctx, errors} = await openApp(browser);
   const b = await page.evaluate(() => ({
     bottom: Math.round($('tabbar').getBoundingClientRect().bottom),
     h: innerHeight
   }));
-  check(b.bottom === b.h, 'the bar touches the bottom of the screen', b);
+  check(b.h - b.bottom === 8, 'the bar sits 8 px above the bottom (20 px up over an iPhone home bar)', b);
   check(!errors.length, 'no errors', errors);
   await ctx.close();
 });

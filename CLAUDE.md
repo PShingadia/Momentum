@@ -66,7 +66,8 @@ Before committing, go through the change and say in the reply that it was done:
   detector picks one fix: sleep, then training, then calories. Calories are judged on the week too: the to-do's calories
   item is done when today or the week so far is on target (`calBalance` in core.js, the same figures as This week so
   far), and the coach is sent `week_so_far`, `milestones` and `overload_answers`.
-- Tab bar: flat on the bottom edge, full width, the iPhone home-bar space inside it (Pravin, 6 Dec).
+- Tab bar: floating (rounded, inset), but low: `--tab-bottom` in styles.css puts it 20 px up over the iPhone's home
+  bar (Pravin, 6 Dec: "don't mind it floating, just right at the bottom"); page padding, tips and toasts use it too.
 - Phone storage: the phone copy lives in localStorage (about 5 MB on an iPhone). ⚙ › Account & data shows how full
   it is (`phoneStore` in goals.js), and Today flags it at 50% (`STORE_WARN`): then move `db.js`'s phone copy to
   IndexedDB, as Xpense Trak does. Pravin asked to be told at 50% so it can be fixed in good time.
@@ -88,5 +89,5 @@ Before committing, go through the change and say in the reply that it was done:
   `405378d` (v45, before the tests, tips and tidy-up), `2eecb9b` (v46 with the full checks, before the code was
   unpacked), `c2e93a7` (v47, before Food Insights and voice got their own files), `3176c84` (v48, before food.js was split),
   `cda9229` (v49, before the day and week calendar), `7701650` (v50, before the calendar's Today button), `fdd4345` (v51 with fixed tests, before the battery checks), `b8b6e11` (v52, before the calorie fixes),
-  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector), `84e6b9b` (v58, before macros in the meal headers), `c722bfe` (v59, before the week-aware calories item and the flat tab bar).
+  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector), `84e6b9b` (v58, before macros in the meal headers), `c722bfe` (v59, before the week-aware calories item and the flat tab bar), `455bc00` (v60, before the tab bar went back to floating, lower).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.
