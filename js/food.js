@@ -73,9 +73,14 @@ function renderFood() {
       return f.meal === meal;
     });
     if (!items.length) return;
-    var mc = items.reduce(function (s, f) {
-        return s + num(f.calories);
-      }, 0),
+    // the meal's totals for its header: calories, then protein, carbs and fat
+    var sum = function (k) {
+        return Math.round(
+          items.reduce(function (s, f) {
+            return s + num(f[k]);
+          }, 0)
+        );
+      },
       autoIds = {};
     items.forEach(function (f) {
       if (f.auto) autoIds[f.mealId] = f.mealName;
@@ -84,9 +89,11 @@ function renderFood() {
       '<div class="meal-group"><div class="meal-group-head"><h3>' +
       getMealIcon(meal) +
       MEAL_LABELS[meal] +
-      '</h3><span class="totals">' +
-      Math.round(mc) +
-      ' kcal</span></div>';
+      '</h3><span class="totals"><b>' +
+      sum('calories') +
+      ' kcal</b><small>' +
+      [sum('protein') + 'g P', sum('carbs') + 'g C', sum('fat') + 'g F'].join(' · ') +
+      '</small></span></div>';
     items.forEach(function (f) {
       html +=
         '<div class="swipe"><button type="button" class="swipe-left" data-again-food="' +

@@ -236,6 +236,25 @@ test('overload and plateau: Saturday’s one-tap question, and the plateau picks
   await ctx.close();
 });
 
+test('meal headers: each meal shows its calories, protein, carbs and fat', async browser => {
+  const {page, ctx, errors, tab} = await openApp(browser);
+  await tab('food');
+  const h = await page.evaluate(() => {
+    const g = [...document.querySelectorAll('#food-list .meal-group')].find(x => x.querySelector('.entry'));
+    const items = state.food.filter(
+      f => f.date === state.foodDate && g.querySelector('h3').textContent.toLowerCase().includes(f.meal)
+    );
+    const tot = k => Math.round(items.reduce((s, f) => s + (+f[k] || 0), 0));
+    return {
+      text: g.querySelector('.totals').textContent,
+      want: tot('calories') + ' kcal' + tot('protein') + 'g P · ' + tot('carbs') + 'g C · ' + tot('fat') + 'g F'
+    };
+  });
+  check(h.text === h.want, 'the header adds up the meal’s entries', h);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
 /* ---------- phone storage ---------- */
 test('storage: ⚙ shows how full the phone store is, and Today flags it at half full', async browser => {
   let {page, ctx, errors, tab} = await openApp(browser);
