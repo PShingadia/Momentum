@@ -3960,3 +3960,9 @@ nav.tabbar svg {
   color: var(--accent);
   white-space: nowrap;
 }
+
+/* Goals: exercise would be counted twice (eatClash in goals.js) */
+.warn-note {
+  color: var(--warn);
+  margin: 0 0 10px;
+}

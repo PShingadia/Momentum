@@ -695,6 +695,37 @@ test('calories: the suggested target counts exercise once, and says how it is wo
   await ctx.close();
 });
 
+test('calories: Goals warns when exercise would be counted twice', async browser => {
+  const {page, ctx, errors, tab} = await openApp(browser);
+  await tab('goals');
+  const warn = async (eat, target) => {
+    await page.selectOption('#g-eatback', eat);
+    await page.evaluate(t => {
+      $('g-calories').value = String(
+        t === 'fixed' ? Math.round(calcSuggestions(false).cal) : Math.round(calcSuggestions(true).cal)
+      );
+      $('g-calories').dispatchEvent(new Event('input', {bubbles: true}));
+    }, target);
+    await page.waitForTimeout(100);
+    return page.evaluate(() => ({
+      w: !!$('suggest-box').querySelector('.warn-note'),
+      hint: $('suggest-box').textContent
+    }));
+  };
+  const a = await warn('0.5', 'fixed'),
+    b = await warn('0', 'fixed'),
+    c = await warn('1', 'eat');
+  check(a.w, 'Half with a target that already includes training: warned');
+  check(!b.w && !c.w, 'No with that target, or Half with the everyday target: no warning', {b: b.w, c: c.w});
+  check(
+    /everyday life, with exercise added/.test(c.hint),
+    'with Half or All the suggestion says it’s for everyday life',
+    c.hint
+  );
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
 test('calories: active calories, and every day’s target explained so the steps add up', async browser => {
   const {page, ctx, errors, tab, run} = await openApp(browser);
   const kg = await page.evaluate(() => currentWeight());

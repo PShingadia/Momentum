@@ -28,9 +28,11 @@ var formUnits = 'kg';
     state.goalsFormTouched = true;
   });
 });
-['g-type', 'g-current-weight', 'g-height', 'g-height-unit', 'g-age', 'g-sex', 'g-eatback'].forEach(function (id) {
-  $(id).addEventListener('input', renderSuggestion);
-});
+['g-type', 'g-current-weight', 'g-height', 'g-height-unit', 'g-age', 'g-sex', 'g-eatback', 'g-calories'].forEach(
+  function (id) {
+    $(id).addEventListener('input', renderSuggestion);
+  }
+);
 $('g-units').addEventListener('change', function () {
   var to = this.value;
   if (to === formUnits) return;
@@ -47,7 +49,8 @@ function formKg(id) {
   var v = num($(id).value);
   return formUnits === 'lb' ? v / 2.20462 : v;
 }
-function calcSuggestions() {
+/* eatOverride: work it out as if Add exercise calories were set to that (true or false) instead of the form's choice. */
+function calcSuggestions(eatOverride) {
   var wkg = formKg('g-current-weight'),
     h = num($('g-height').value),
     age = num($('g-age').value);
@@ -63,7 +66,7 @@ function calcSuggestions() {
     : null;
   // Exercise is counted once: either in the activity level (a fixed target), or added on the day you do it
   // (Add exercise calories), when maintenance is your everyday life without workouts.
-  var eat = num($('g-eatback').value) > 0;
+  var eat = eatOverride == null ? num($('g-eatback').value) > 0 : eatOverride;
   var mult = eat ? 1.2 : days == null ? 1.375 : days <= 1 ? 1.2 : days <= 3 ? 1.375 : days <= 5 ? 1.55 : 1.725,
     maint = bmr * mult;
   var adj = {lose: -500, maintain: 0, recomp: 175, gain: 250, fitness: 0}[type] || 0,
@@ -84,6 +87,21 @@ function calcSuggestions() {
     carbs: (cal - prot * 4 - fat * 9) / 4,
     days: days
   };
+}
+/* Exercise counted twice: Half or All chosen while the daily target is still close to one worked out with your
+   training already in it. Says so, and how to put it right. */
+function eatClash(s) {
+  if (!s.eat) return '';
+  var fixed = calcSuggestions(false),
+    cur = num($('g-calories').value);
+  if (!fixed || !cur || Math.abs(cur - fixed.cal) > Math.abs(cur - s.cal) || fixed.cal - s.cal < 150) return '';
+  return (
+    '<p class="hint warn-note">Your daily target of ' +
+    Math.round(cur) +
+    ' already includes your training, so adding exercise calories would count it twice. Either set Add exercise calories to <b>No</b>, or tap <b>Use these numbers</b> for ' +
+    Math.round(s.cal) +
+    ' kcal plus exercise on the day.</p>'
+  );
 }
 var GOAL_ADJ_WHY = {
   lose: 'to lose weight: 500 kcal less a day, about 0.5 kg a week',
@@ -138,8 +156,14 @@ function renderSuggestion() {
     Math.round(s.carbs) +
     'g</b></div>' +
     '<div class="hint" style="margin:6px 0 10px">Based on ' +
-    (s.days == null ? 'an assumed activity level' : s.days + ' training days a week') +
-    '. Re-check every few weeks.</div><button type="button" class="btn primary block" id="apply-suggested">Use these numbers</button>';
+    (s.eat
+      ? 'everyday life, with exercise added on the day you do it'
+      : s.days == null
+        ? 'an assumed activity level'
+        : s.days + ' training days a week') +
+    '. Re-check every few weeks.</div>' +
+    eatClash(s) +
+    '<button type="button" class="btn primary block" id="apply-suggested">Use these numbers</button>';
   $('apply-suggested').addEventListener('click', function () {
     $('g-calories').value = Math.round(s.cal);
     $('g-protein').value = Math.round(s.prot);
