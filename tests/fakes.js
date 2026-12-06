@@ -118,9 +118,10 @@ function seedRows(goalType, today) {
 }
 
 /* The page side: replaces the supabase-js library before the app loads. The coach function answers with
-   window.__coachReply (a test can set it), and every request to it is kept in window.__cloud.coach. */
+   window.__coachReply (a test can set it), and every request to it is kept in window.__cloud.coach. Every call to
+   the cloud is counted in window.__cloud.calls (the battery test checks the app doesn't keep polling). */
 function fakeSupabase(rows) {
-  window.__cloud = {upserts: [], deletes: [], coach: []};
+  window.__cloud = {upserts: [], deletes: [], coach: [], calls: 0};
   const ok = r => Promise.resolve(Object.assign({error: null}, r));
   const q = {
     select: () => q,
@@ -145,9 +146,13 @@ function fakeSupabase(rows) {
         signOut: () => ok({}),
         resetPasswordForEmail: () => ok({})
       },
-      from: () => q,
+      from: () => {
+        window.__cloud.calls++;
+        return q;
+      },
       functions: {
         invoke: (name, {body}) => {
+          window.__cloud.calls++;
           window.__cloud.coach.push(body);
           return ok({
             data: window.__coachReply || {

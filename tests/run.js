@@ -7,6 +7,7 @@
    Set CHROME_PATH to use an installed Chrome instead of Playwright's own browser. */
 'use strict';
 const path = require('path');
+const fs = require('fs');
 const {chromium} = require('playwright');
 const {useFakes} = require('./fakes');
 
@@ -34,7 +35,9 @@ async function openApp(browser, opts = {}) {
     locale: 'en-GB'
   });
   const page = await ctx.newPage();
-  await page.clock.setFixedTime(NOW);
+  // a fixed clock, or with liveClock one the test can wind forward (page.clock.runFor) to fire the app's timers
+  if (opts.liveClock) await page.clock.install({time: NOW});
+  else await page.clock.setFixedTime(NOW);
   // each test has its own new browser context, so the phone's storage starts empty; this fills in the starting
   // values only where nothing is stored yet, so reopening the app (page.reload) keeps what the app saved
   await page.addInitScript(
@@ -475,6 +478,85 @@ test('calendar: tap the day to pick another, with a dot for how each day went', 
   });
   check(fit.left >= 0 && fit.right <= fit.w, 'the calendar fits a 320 px phone', fit);
   await n.ctx.close();
+});
+
+/* ---------- battery ---------- */
+test('battery: no endless animations, no polling, and nothing at all while the app is hidden', async browser => {
+  const {page, ctx, errors, tab} = await openApp(browser, {liveClock: true});
+  const loops = [];
+  for (const t of ['today', 'food', 'exercise', 'progress', 'coach']) {
+    await tab(t);
+    const n = await page.evaluate(
+      () =>
+        document
+          .getAnimations()
+          .filter(a => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity).length
+    );
+    if (n) loops.push(t + ': ' + n);
+  }
+  check(!loops.length, 'no endless animations on any tab at rest', loops);
+  await tab('today');
+  // network use: real requests plus calls to the stand-in cloud
+  let net = 0;
+  page.on('request', r => {
+    if (!r.url().startsWith('file:')) net++;
+  });
+  const calls = async () => net + (await page.evaluate(() => window.__cloud.calls));
+  const start = await calls();
+  // half an hour on screen: the minute refresh redraws, but nothing goes over the network
+  await page.clock.runFor(30 * 60e3);
+  const onScreen = (await calls()) - start;
+  check(onScreen === 0, 'half an hour on screen: no network use (no polling)', onScreen);
+  // then half an hour in the background
+  await page.evaluate(() => {
+    window.__hidden = true;
+    Object.defineProperty(document, 'hidden', {configurable: true, get: () => window.__hidden});
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => (window.__hidden ? 'hidden' : 'visible')
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.__changes = 0;
+    new MutationObserver(m => (window.__changes += m.length)).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true
+    });
+  });
+  await page.clock.runFor(30 * 60e3);
+  const hid = {changes: await page.evaluate(() => window.__changes), net: (await calls()) - start};
+  check(hid.changes === 0 && hid.net === 0, 'half an hour hidden: no redraws and no network use', hid);
+  // back on screen: it catches up once (sync and refresh), then rests again
+  await page.evaluate(() => {
+    window.__hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.clock.runFor(2000);
+  const sync = (await calls()) - start;
+  await page.clock.runFor(10 * 60e3);
+  const after = (await calls()) - start;
+  check(sync > 0 && after === sync, 'back on screen: one catch-up sync, then no more network use', {sync, after});
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('battery: every repeating timer skips its work while the app is hidden', async () => {
+  const root = path.resolve(__dirname, '..'),
+    files = ['db.js', 'foodsearch.js'].concat(fs.readdirSync(path.join(root, 'js')).map(f => 'js/' + f)),
+    bad = [];
+  files
+    .filter(f => f.endsWith('.js'))
+    .forEach(f => {
+      const lines = fs.readFileSync(path.join(root, f), 'utf8').split('\n');
+      lines.forEach((l, i) => {
+        if (!/setInterval\(/.test(l)) return;
+        // the next few lines must check the screen, or a "battery:" note must say how it stops
+        const near = lines.slice(Math.max(0, i - 1), i + 4).join('\n');
+        if (!/visibilityState|document\.hidden|battery:/.test(near)) bad.push(f + ':' + (i + 1));
+      });
+    });
+  check(!bad.length, 'every setInterval checks the app is showing (or notes how it stops)', bad);
 });
 
 /* ---------- saved meals ---------- */

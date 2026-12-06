@@ -76,7 +76,8 @@ Run the checks: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm
 real app in a headless browser at phone size with a stand-in Supabase and made-up data (`tests/fakes.js`, never a
 real account) and check what a person would see and do: every tab for all five goals, adding, editing, moving and
 deleting food (with Undo), saved meals, goals for all five types, the coach (a stand-in reply), folding, All
-readings, Food Insights totals, exercise, tips, and a 320 px phone.
+readings, Food Insights totals, exercise, the calendar, tips, a 320 px phone, and battery use (no endless
+animations, no polling, nothing at all while the app is hidden, every repeating timer pauses when hidden).
 `npm test -- insights` runs only matching tests. Add a check for anything new.
 
 The `tests/` folder and `package.json` are for checking only: the app never loads them and phones never download them.

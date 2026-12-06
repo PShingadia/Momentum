@@ -39,6 +39,10 @@ Development", for refinements and fixes.
 - Tests: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` runs about 75 browser checks with a
   stand-in Supabase and made-up data (`tests/`, never his account; the app never loads them). Run them before every
   release and add a check for anything new; also look at screenshots at phone width.
+- Battery: Pravin wants the least battery use possible. Nothing may run while the app is hidden: every `setInterval`
+  checks `document.hidden` / `visibilityState` (or carries a `battery:` note saying how it stops); no polling (sync
+  happens on opening the app); no endless animations at rest. The "battery" tests check all of this; keep them passing
+  and extend them for anything new that repeats, animates or uses the network.
 - Data safety: every delete or overwrite asks first (`confirmDialog`) and can be undone (change history in `db.js`,
   ⚙ › Undo & restore). Keep it that way for anything new.
 
@@ -56,5 +60,5 @@ Development", for refinements and fixes.
   personal scales, automatic meal history), `217e32d` (v40, before the saved meals redesign),
   `405378d` (v45, before the tests, tips and tidy-up), `2eecb9b` (v46 with the full checks, before the code was
   unpacked), `c2e93a7` (v47, before Food Insights and voice got their own files), `3176c84` (v48, before food.js was split),
-  `cda9229` (v49, before the day and week calendar), `7701650` (v50, before the calendar's Today button).
+  `cda9229` (v49, before the day and week calendar), `7701650` (v50, before the calendar's Today button), `fdd4345` (v51 with fixed tests, before the battery checks).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

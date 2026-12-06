@@ -300,6 +300,7 @@
         })
         .then(function () {
           $('scan-status').textContent = 'Point the camera at the barcode.';
+          // battery: the camera and this timer stop when the scanner closes, and it closes when the app is hidden
           detectTimer = setInterval(function () {
             if (!scanning || paused) return;
             det
