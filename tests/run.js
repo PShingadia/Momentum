@@ -928,6 +928,63 @@ test('coach: the check-in and a chat reply show, and a suggested target change a
   await ctx.close();
 });
 
+test('coach: sees each session in full, and asks before logging a walk Milestone already logged', async browser => {
+  const {page, ctx, errors, run} = await openApp(browser);
+  // today’s planned walk, already logged from Milestone with the real miles
+  await run(() => {
+    state.plan = {
+      mon: [],
+      tue: [],
+      wed: [],
+      thu: [],
+      fri: ['4-5 mile walk'],
+      sat: [],
+      sun: [],
+      startDate: '2026-10-01'
+    };
+    state.exercise.push({
+      id: 'ms1',
+      date: todayStr(),
+      type: '4-5 mile walk',
+      durationMin: 134,
+      intensity: 'moderate',
+      caloriesBurned: 595,
+      distanceMi: 6.7,
+      source: 'milestone'
+    });
+  });
+  const sum = await page.evaluate(() => {
+    const s = coachSummary();
+    return {rules: s.how_sessions_count, raw: JSON.stringify(s)};
+  });
+  check(
+    /6\.7 mi/.test(sum.raw) &&
+      /logged from Milestone/.test(sum.raw) &&
+      /595 active kcal/.test(sum.raw) &&
+      /never log one that is already there/.test(sum.rules),
+    'the coach is told the walk’s minutes, calories, miles and that Milestone logged it, and how sessions count'
+  );
+  // the coach suggests logging the walk again: the app asks first, and No adds nothing
+  const before = await page.evaluate(() => state.exercise.length);
+  await run(() =>
+    applyCoachAction({
+      type: 'log_session',
+      date: todayStr(),
+      type_name: 'Walk',
+      durationMin: 130,
+      intensity: 'light',
+      caloriesBurned: 600
+    })
+  );
+  const asked = await page.evaluate(() => (document.querySelector('.confirm-ov') || {}).textContent || '');
+  check(/already logged/.test(asked), 'logging a second walk asks first', asked);
+  await page.click('.confirm-ov [data-cf="0"]');
+  await page.waitForTimeout(300);
+  check((await page.evaluate(() => state.exercise.length)) === before, 'No: nothing is added');
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
 /* ---------- one-time tips ---------- */
 test('tips: show once per screen, go away with Got it, and stay away after reopening', async browser => {
   const {page, ctx, errors, tab} = await openApp(browser, {tips: true});

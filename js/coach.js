@@ -4,6 +4,32 @@
 'use strict';
 // ---------- AI COACH (Claude, via the Supabase "coach" function) ----------
 var COACH = {busy: false, usage: null, error: null, overlay: null};
+/* One session as the coach reads it: name, minutes, active calories, miles, and where it came from, so it can
+   tell a real walk from Milestone (which takes the planned one's place) from a plan, and never logs one twice. */
+function sessionForCoach(s) {
+  var from = s.virtual
+    ? 'planned, not yet logged'
+    : s.source === 'milestone'
+      ? 'logged from Milestone: the real walk or ride, in place of the planned one'
+      : s.notes === 'Logged by coach'
+        ? 'logged by you, the coach'
+        : 'logged';
+  return (
+    s.type +
+    ' · ' +
+    Math.round(num(s.durationMin)) +
+    ' min · ' +
+    Math.round(num(s.caloriesBurned)) +
+    ' active kcal' +
+    (num(s.distanceMi) ? ' · ' + num(s.distanceMi) + ' mi' : '') +
+    ' (' +
+    from +
+    ')' +
+    (s.notes && /^Moved/.test(s.notes) ? ' (' + s.notes + ')' : '')
+  );
+}
+var COACH_SESSION_RULES =
+  'How sessions count: a planned session is the plan for today and later. A logged session with the same name takes its place (Milestone logs walks and rides this way, with the real miles and calories). Once a day has passed, an unlogged planned session does not count. Before proposing log_session, check that day’s sessions: never log one that is already there, and never log a walk or ride on a day Milestone already logged one unless he says it was a second, separate one. Calories are active calories; each day’s target already includes the exercise share set in his goals.';
 function coachLimit() {
   return Math.min(25, Math.max(1, num(state.goals && state.goals.coachLimit) || 10));
 }
@@ -34,13 +60,7 @@ function coachSummary() {
       target: {kcal: r1(tg.cal), protein: r1(tg.p), carbs: r1(tg.c), fat: r1(tg.f)},
       rest_day: !!tg.rest,
       away: isAway(d),
-      sessions: ss.map(function (s) {
-        return (
-          s.type +
-          (s.virtual ? ' (planned, not yet logged)' : '') +
-          (s.notes && /^Moved/.test(s.notes) ? ' (' + s.notes + ')' : '')
-        );
-      })
+      sessions: ss.map(sessionForCoach)
     });
   }
   var foods = [];
@@ -87,9 +107,7 @@ function coachSummary() {
     next7.push({
       date: nd,
       day: DAY_KEYS[weekdayMon0(nd)],
-      sessions: sessionsOn(nd).map(function (s) {
-        return s.type;
-      }),
+      sessions: sessionsOn(nd).map(sessionForCoach),
       away: isAway(nd)
     });
   }
@@ -104,6 +122,7 @@ function coachSummary() {
   return {
     today: t,
     note: 'Weights are stored in kg and waist in cm; show them in goals.units / goals.waistUnit.',
+    how_sessions_count: COACH_SESSION_RULES,
     goals: {
       name: g.name,
       goalType: g.goalType,
@@ -317,6 +336,24 @@ function findSession(date, typeName) {
     })[0] || null
   );
 }
+/* Logs a session the coach suggested, with Undo. */
+function coachLog(a, now) {
+  DB.collection('exercise')
+    .add({
+      date: a.date,
+      type: a.type_name,
+      durationMin: a.durationMin,
+      intensity: a.intensity,
+      caloriesBurned: a.caloriesBurned,
+      notes: 'Logged by coach',
+      loggedAt: now
+    })
+    .then(function (r) {
+      showToast(a.type_name + ' logged.', function () {
+        DB.collection('exercise').doc(r.id).delete();
+      });
+    });
+}
 function applyCoachAction(a) {
   var now = new Date().toISOString();
   if (a.type === 'set_targets') {
@@ -415,21 +452,22 @@ function applyCoachAction(a) {
     return true;
   }
   if (a.type === 'log_session') {
-    DB.collection('exercise')
-      .add({
-        date: a.date,
-        type: a.type_name,
-        durationMin: a.durationMin,
-        intensity: a.intensity,
-        caloriesBurned: a.caloriesBurned,
-        notes: 'Logged by coach',
-        loggedAt: now
-      })
-      .then(function (r) {
-        showToast(a.type_name + ' logged.', function () {
-          DB.collection('exercise').doc(r.id).delete();
-        });
+    // a walk or ride already in from Milestone, or one of the same name: ask before adding a second
+    var dup = realSessionsOn(a.date).filter(function (x) {
+      return (
+        sameType(x.type, a.type_name) || (x.source === 'milestone' && /walk|hike|ride|cycl|bike/i.test(a.type_name))
+      );
+    })[0];
+    if (dup) {
+      confirmDialog(
+        dup.type + ' is already logged on ' + shortDate(a.date) + '. Add ' + a.type_name + ' as a second session?',
+        'Add it'
+      ).then(function (ok) {
+        if (ok) coachLog(a, now);
       });
+      return true;
+    }
+    coachLog(a, now);
     return true;
   }
   if (a.type === 'add_food') {
