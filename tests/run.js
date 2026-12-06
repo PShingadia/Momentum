@@ -665,6 +665,103 @@ test('goals: each of the five goals saves, with suggested targets, and the heade
   await ctx.close();
 });
 
+/* ---------- calories: each step worked out again here, independently ---------- */
+test('calories: the suggested target counts exercise once, and says how it is worked out', async browser => {
+  const {page, ctx, errors, tab} = await openApp(browser);
+  await tab('goals');
+  // the fake person: 71 kg, 185 cm, 40, male; no routine, so an assumed light activity level
+  const bmr = 10 * 71 + 6.25 * 185 - 5 * 40 + 5;
+  for (const goal of GOALS) {
+    for (const eat of ['0', '1']) {
+      await page.selectOption('#g-type', goal);
+      await page.selectOption('#g-eatback', eat);
+      await page.waitForTimeout(100);
+      const r = await page.evaluate(() => ({
+        s: calcSuggestions(),
+        steps: $('suggest-box').querySelectorAll('.why-steps li').length
+      }));
+      const mult = eat === '1' ? 1.2 : 1.375,
+        adj = {lose: -500, maintain: 0, recomp: 175, gain: 250, fitness: 0}[goal];
+      const ok =
+        Math.abs(r.s.maint - bmr * mult) < 0.01 && Math.abs(r.s.cal - (bmr * mult + adj)) < 0.01 && r.steps === 4;
+      check(
+        ok,
+        `${goal}, exercise ${eat === '1' ? 'added' : 'fixed'}: maintenance × ${mult} ${adj >= 0 ? '+' : '−'} ${Math.abs(adj)}, explained in 4 steps`,
+        r
+      );
+    }
+  }
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('calories: active calories, and every day’s target explained so the steps add up', async browser => {
+  const {page, ctx, errors, tab, run} = await openApp(browser);
+  const kg = await page.evaluate(() => currentWeight());
+  const est = await page.evaluate(() => estimateBurn('Walk', 60, 'moderate').kcal);
+  check(est === Math.round(((4.3 - 1) * kg) / 5) * 5, 'an hour’s brisk walk: active calories ((4.3 − 1) × kg)', {
+    est,
+    kg
+  });
+  for (const goal of GOALS) {
+    // half of exercise added back, a routine with a walk planned today, and a session logged today
+    await run(g => {
+      state.goals.goalType = g;
+      state.goals.eatBack = 0.5;
+      state.plan = {mon: [], tue: [], wed: [], thu: [], fri: ['Walk'], sat: [], sun: ['Gym']};
+      state.exercise = state.exercise.filter(x => x.date !== todayStr());
+      state.exercise.push({
+        id: 'x-' + g,
+        date: todayStr(),
+        type: 'Swim',
+        durationMin: 45,
+        intensity: 'moderate',
+        caloriesBurned: 400
+      });
+    }, goal);
+    await tab('today');
+    await page.click('[data-action="target-why"]');
+    await page.waitForTimeout(300);
+    const r = await page.evaluate(() => {
+      const t = targetSteps(todayStr()),
+        dt = dayTargetsFor(todayStr()),
+        rows = [...$('food-why').querySelectorAll('li')].map(li => li.textContent);
+      return {t, dt, open: $('food-why').open, tab: state.foodDate, rows, walk: estimateBurn('Walk', 90, 'light').kcal};
+    });
+    const t = r.t;
+    const adds = t.base + t.rest + t.extra === t.cal && t.cal === r.dt.cal && t.left === t.cal - t.eaten;
+    check(r.open && r.tab === TODAY, `${goal}: "kcal left" opens today’s working on Food`, {open: r.open, tab: r.tab});
+    check(
+      adds && t.extra === Math.round((400 + r.walk) * 0.5) && !t.rest,
+      `${goal}: target ${t.base} + half of ${400 + r.walk} burned (swim 400, planned walk ${r.walk}) = ${t.cal}; eaten ${t.eaten}, ${t.left} left`,
+      t
+    );
+    check(
+      r.rows.some(x => /Walk \(planned/.test(x)) && r.rows.some(x => /half of/.test(x)),
+      `${goal}: the planned walk and the half added are listed`,
+      r.rows
+    );
+  }
+  // a rest day with exercise not added: 200 less, and the panel says exercise isn't added
+  await run(() => {
+    state.goals.eatBack = 0;
+    state.foodDate = addDays(todayStr(), -2);
+    renderFood();
+  });
+  const rest = await page.evaluate(() => ({
+    t: targetSteps(state.foodDate),
+    text: $('food-why').textContent,
+    dt: dayTargetsFor(state.foodDate).cal
+  }));
+  check(
+    rest.t.rest === -200 && rest.t.cal === rest.t.base - 200 && rest.dt === rest.t.cal && /Rest day/.test(rest.text),
+    'a rest day: 200 less, and it says so',
+    rest.t
+  );
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
 /* ---------- the AI coach (a stand-in for the coach function) ---------- */
 test('coach: the check-in and a chat reply show, and a suggested target change asks first and applies', async browser => {
   const {page, ctx, errors, tab} = await openApp(browser);

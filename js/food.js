@@ -40,7 +40,8 @@ function renderFood() {
     Math.round(totals.c) +
     'C · ' +
     Math.round(totals.f) +
-    'F</span></div>';
+    'F</span></div>' +
+    (tg ? targetWhyHtml(state.foodDate) : '');
   var own = entries.some(function (f) {
     return !f.auto;
   });
@@ -203,6 +204,62 @@ $('food-prev').addEventListener('click', function () {
   state.foodDate = addDays(state.foodDate, -1);
   renderFood();
 });
+/* "How 2,798 kcal is worked out": the day's target step by step (targetSteps in core.js). Its open or shut state
+   is kept while you move between days; "kcal left" at the top of the app opens it on today. */
+var FOOD_WHY_OPEN = false;
+function targetWhyHtml(d) {
+  var t = targetSteps(d),
+    k = function (n) {
+      return Math.round(n).toLocaleString('en-GB');
+    },
+    sign = function (n) {
+      return (n < 0 ? '−' : '+') + k(Math.abs(n));
+    },
+    share = {0.5: 'half', 1: 'all'}[t.eatBack];
+  var rows = ['<li><span>Your daily target (Goals)</span><b>' + k(t.base) + '</b></li>'];
+  if (t.rest) rows.push('<li><span>Rest day: nothing planned or logged</span><b>' + sign(t.rest) + '</b></li>');
+  t.sessions.forEach(function (x) {
+    rows.push(
+      '<li class="sub"><span>' +
+        escapeHtml(x.name) +
+        (x.planned ? ' (planned: counts unless you skip it)' : '') +
+        '</span><span>' +
+        k(x.kcal) +
+        ' kcal burned</span></li>'
+    );
+  });
+  if (t.burned)
+    rows.push(
+      share
+        ? '<li><span>Exercise added: ' + share + ' of ' + k(t.burned) + '</span><b>' + sign(t.extra) + '</b></li>'
+        : '<li><span>Exercise not added (Goals › Add exercise calories is No)</span><b>+0</b></li>'
+    );
+  rows.push('<li class="total"><span>Target for the day</span><b>' + k(t.cal) + '</b></li>');
+  rows.push('<li><span>Eaten</span><b>' + sign(-t.eaten) + '</b></li>');
+  rows.push(
+    '<li class="total"><span>' + (t.left >= 0 ? 'Left' : 'Over') + '</span><b>' + k(Math.abs(t.left)) + '</b></li>'
+  );
+  return (
+    '<details class="why" id="food-why"' +
+    (FOOD_WHY_OPEN ? ' open' : '') +
+    '><summary>How ' +
+    k(t.cal) +
+    ' kcal is worked out</summary><ul class="why-list">' +
+    rows.join('') +
+    '</ul>' +
+    (t.carbs
+      ? '<p class="hint">Carbs target ' + (t.carbs > 0 ? 'up' : 'down') + ' ' + Math.abs(t.carbs) + ' g with this.</p>'
+      : '') +
+    '<p class="hint">Burned calories are active calories, as a fitness watch shows them. Change how exercise counts in Goals › Add exercise calories.</p></details>'
+  );
+}
+document.addEventListener(
+  'toggle',
+  function (e) {
+    if (e.target.id === 'food-why') FOOD_WHY_OPEN = e.target.open;
+  },
+  true
+);
 $('food-next').addEventListener('click', function () {
   state.foodDate = addDays(state.foodDate, 1);
   renderFood();

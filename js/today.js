@@ -340,11 +340,11 @@ function renderToday() {
   var sessionsDone = distinctDates(sessionsIn(ws, today)),
     weeklyGoal = num(g.weeklyExerciseGoal);
   setHeroStats(
-    '<div class="hero-stat"><div class="num">' +
+    '<button type="button" class="hero-stat hero-why" data-action="target-why" aria-label="How today’s calories are worked out"><div class="num">' +
       Math.round(Math.abs(remaining)) +
       '</div><div class="label">' +
       (remaining >= 0 ? 'kcal left' : 'kcal over') +
-      '</div></div>' +
+      ' ›</div></button>' +
       '<div class="hero-stat"><div class="num">' +
       sessionsDone +
       (weeklyGoal ? '/' + weeklyGoal : '') +
@@ -1073,4 +1073,14 @@ addEventListener('pagehide', function () {
       if ((Store.cache[c] || {})[id]) DB.collection(c).doc(id).delete();
     });
   });
+});
+
+// "kcal left" at the top: today on Food, with how its target is worked out opened
+document.addEventListener('click', function (e) {
+  if (!e.target.closest('[data-action="target-why"]')) return;
+  goToTab('food');
+  FOOD_WHY_OPEN = true;
+  renderFood();
+  var w = $('food-why');
+  if (w) w.scrollIntoView({block: 'center'});
 });

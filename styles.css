@@ -3869,3 +3869,65 @@ nav.tabbar svg {
   color: var(--muted);
   font-size: 12px;
 }
+
+/* "kcal left" opens how the day's target is worked out (today.js, food.js), and the steps under the suggested
+   target in Goals (goals.js) */
+.hero-why {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.why {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.why summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+.why-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.why-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+}
+.why-list li b {
+  color: var(--fg);
+  white-space: nowrap;
+}
+.why-list li.sub {
+  padding-left: 12px;
+  font-size: 12px;
+}
+.why-list li.total span,
+.why-list li.total b {
+  color: var(--fg);
+  font-weight: 700;
+}
+.why-steps {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.why-steps li {
+  margin: 4px 0;
+}
+.why-steps b {
+  color: var(--fg);
+}

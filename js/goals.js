@@ -28,7 +28,7 @@ var formUnits = 'kg';
     state.goalsFormTouched = true;
   });
 });
-['g-type', 'g-current-weight', 'g-height', 'g-height-unit', 'g-age', 'g-sex'].forEach(function (id) {
+['g-type', 'g-current-weight', 'g-height', 'g-height-unit', 'g-age', 'g-sex', 'g-eatback'].forEach(function (id) {
   $(id).addEventListener('input', renderSuggestion);
 });
 $('g-units').addEventListener('change', function () {
@@ -61,13 +61,37 @@ function calcSuggestions() {
         return (state.plan[k] || []).length;
       }).length
     : null;
-  var mult = days == null ? 1.375 : days <= 1 ? 1.2 : days <= 3 ? 1.375 : days <= 5 ? 1.55 : 1.725,
+  // Exercise is counted once: either in the activity level (a fixed target), or added on the day you do it
+  // (Add exercise calories), when maintenance is your everyday life without workouts.
+  var eat = num($('g-eatback').value) > 0;
+  var mult = eat ? 1.2 : days == null ? 1.375 : days <= 1 ? 1.2 : days <= 3 ? 1.375 : days <= 5 ? 1.55 : 1.725,
     maint = bmr * mult;
-  var cal = maint + ({lose: -500, maintain: 0, recomp: 175, gain: 250, fitness: 0}[type] || 0),
-    prot = wkg * (type === 'maintain' || type === 'fitness' ? 1.8 : 2.2),
+  var adj = {lose: -500, maintain: 0, recomp: 175, gain: 250, fitness: 0}[type] || 0,
+    cal = maint + adj,
+    perKg = type === 'maintain' || type === 'fitness' ? 1.8 : 2.2,
+    prot = wkg * perKg,
     fat = (cal * 0.25) / 9;
-  return {maint: maint, cal: cal, prot: prot, fat: fat, carbs: (cal - prot * 4 - fat * 9) / 4, days: days};
+  return {
+    bmr: bmr,
+    mult: mult,
+    eat: eat,
+    adj: adj,
+    perKg: perKg,
+    maint: maint,
+    cal: cal,
+    prot: prot,
+    fat: fat,
+    carbs: (cal - prot * 4 - fat * 9) / 4,
+    days: days
+  };
 }
+var GOAL_ADJ_WHY = {
+  lose: 'to lose weight: 500 kcal less a day, about 0.5 kg a week',
+  maintain: 'to keep your weight: no change',
+  recomp: 'to build muscle and stay lean: 175 kcal more a day',
+  gain: 'to build muscle and gain: 250 kcal more a day',
+  fitness: 'for general fitness: no change'
+};
 function renderSuggestion() {
   var s = calcSuggestions(),
     box = $('suggest-box');
@@ -76,7 +100,31 @@ function renderSuggestion() {
       '<div class="hint" style="margin:0">Fill in weight, height and age for a calculated daily target.</div>';
     return;
   }
+  var act = s.eat
+    ? 'everyday life only (× 1.2), because your workouts are added on the day you do them'
+    : s.days == null
+      ? 'an assumed light activity level (× 1.375)'
+      : 'your ' + s.days + ' training day' + (s.days === 1 ? '' : 's') + ' a week (× ' + s.mult + ')';
+  var why =
+    '<ol class="why-steps">' +
+    '<li>Your body uses about <b>' +
+    Math.round(s.bmr) +
+    ' kcal</b> a day at rest, from your weight, height, age and sex.</li>' +
+    '<li>Times ' +
+    act +
+    ' = <b>' +
+    Math.round(s.maint) +
+    ' kcal</b> to stay the same weight.</li>' +
+    '<li>Your goal is ' +
+    GOAL_ADJ_WHY[$('g-type').value] +
+    ' = <b>' +
+    Math.round(s.cal) +
+    ' kcal</b>.</li>' +
+    '<li>Protein ' +
+    s.perKg +
+    ' g per kg of your weight; fat a quarter of the calories; carbs the rest.</li></ol>';
   box.innerHTML =
+    why +
     '<div class="suggest-row"><span>Estimated maintenance</span><b>' +
     Math.round(s.maint) +
     ' kcal</b></div><div class="suggest-row"><span>Suggested target</span><b>' +

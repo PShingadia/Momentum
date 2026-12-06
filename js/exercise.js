@@ -344,7 +344,9 @@ function startEditExercise(id) {
   foldApply();
   $('exercise-form').scrollIntoView({behavior: 'smooth', block: 'start'});
 }
-// ---- calories burned: estimated from activity, minutes, intensity and your weight (MET × kg × hours) ----
+// ---- calories burned: estimated from activity, minutes, intensity and your weight ----
+// Active calories, as a fitness watch shows them: (MET − 1) × kg × hours, leaving out the 1 MET your body burns at
+// rest anyway, so adding them to your target doesn't count that twice.
 var METS = [
   [/run|jog|parkrun/i, [7, 9.8, 11.5]],
   [/cycl|bike|ride|spin|peloton/i, [5.8, 8, 10]],
@@ -368,7 +370,7 @@ function estimateBurn(type, minutes, intensity) {
     }
   var met = (row || [3.5, 5, 7])[{light: 0, moderate: 1, intense: 2}[intensity] || 1];
   var kg = currentWeight() || num(state.goals && state.goals.currentWeight) || 75;
-  return {kcal: Math.round((met * kg * minutes) / 60 / 5) * 5, kg: kg, guessed: !row};
+  return {kcal: Math.round(((met - 1) * kg * minutes) / 60 / 5) * 5, kg: kg, guessed: !row};
 }
 function updateCalEstimate() {
   var e = estimateBurn($('ex-type').value, num($('ex-duration').value), $('ex-intensity').value),

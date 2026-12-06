@@ -290,12 +290,20 @@ function removeSkip(kind, d, key) {
 function planFor(d) {
   return state.plan ? state.plan[DAY_KEYS[weekdayMon0(d)]] || [] : null;
 }
+/* A planned session with no details set: a usual length and effort, and its active calories worked out from the
+   user's own weight (estimateBurn in exercise.js), so nothing here is fixed to one person. */
 function defaultDetails(type) {
   var t = (type || '').toLowerCase();
-  if (/run/.test(t)) return {durationMin: 30, intensity: 'moderate', caloriesBurned: 300};
-  if (/cycl|bike|ride/.test(t)) return {durationMin: 90, intensity: 'moderate', caloriesBurned: 600};
-  if (/walk|hike/.test(t)) return {durationMin: 90, intensity: 'light', caloriesBurned: 400};
-  return {durationMin: DEFAULT_SESSION_MIN, intensity: 'moderate', caloriesBurned: 0};
+  var d = /run/.test(t)
+    ? {durationMin: 30, intensity: 'moderate'}
+    : /cycl|bike|ride/.test(t)
+      ? {durationMin: 90, intensity: 'moderate'}
+      : /walk|hike/.test(t)
+        ? {durationMin: 90, intensity: 'light'}
+        : {durationMin: DEFAULT_SESSION_MIN, intensity: 'moderate'};
+  var b = typeof estimateBurn === 'function' ? estimateBurn(type, d.durationMin, d.intensity) : null;
+  d.caloriesBurned = b ? b.kcal : 0;
+  return d;
 }
 function planDetails(type) {
   var det = (state.plan && state.plan.details) || {};
@@ -469,6 +477,30 @@ function dayTargetsFor(d) {
     rest: rest,
     burned: burned,
     extra: extra
+  };
+}
+/* How a day's calorie target is made up, step by step, for the "How … is worked out" panel (food.js): the target
+   from Goals, the rest-day cut, each session's active calories (planned ones count unless skipped), the share of
+   them added back (Goals › Add exercise calories), and what's eaten and left. Its sum is always dayTargetsFor. */
+function targetSteps(d) {
+  var g = state.goals || {},
+    t = dayTargetsFor(d),
+    eaten = foodOn(d).reduce(function (s, f) {
+      return s + num(f.calories);
+    }, 0);
+  return {
+    base: num(g.targetCalories),
+    rest: t.rest ? -Math.min(200, num(g.targetCalories)) : 0,
+    sessions: sessionsOn(d).map(function (x) {
+      return {name: x.type, kcal: Math.round(num(x.caloriesBurned)), planned: !!x.virtual};
+    }),
+    burned: Math.round(t.burned),
+    eatBack: num(g.eatBack),
+    extra: t.extra,
+    carbs: Math.round(t.extra / 4) - (t.rest ? Math.min(50, num(g.targetCarbs)) : 0),
+    cal: t.cal,
+    eaten: Math.round(eaten),
+    left: Math.round(t.cal - eaten)
   };
 }
 /* All readings: Day (every weigh-in), Month or Year (averages of the readings in each, with how many).
