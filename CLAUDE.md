@@ -28,7 +28,7 @@ Development", for refinements and fixes.
   `js/errors.js` first, then `config.js`, Supabase, `db.js`, `commonfoods.js`, `foodsearch.js`, then `js/core.js` …
   `js/main.js` last. Each file starts with a comment saying what it does:
   - `js/core.js` shared state, helpers, routine, targets; `js/today.js` the Today screen and coaching engine;
-    `js/food.js` food log and the Add food form; `js/gestures.js` swipes and pull to refresh;
+    `js/food.js` food log and the Add food form; `js/gestures.js` swipes and pull to refresh; `js/calendar.js` the day and week calendar;
     `js/findfood.js` Find a food and paste a list; `js/meals.js` saved meals and their schedules; `js/exercise.js` exercise log; `js/progress.js` weigh-ins, body charts, readings;
     `js/insights.js` Food Insights;
     `js/goals.js` goals, away dates, account; `js/coach.js` the AI coach; `js/voice.js` read-aloud and talk mode; `js/fold.js` folding cards (remembered on
@@ -55,5 +55,6 @@ Development", for refinements and fixes.
 - Restore points: `fc04b91` (1 Dec 2026), `909cd1c` (v27, 3 Dec), `5f62d9b` (v34, 4 Dec: goals fixes, waist graph,
   personal scales, automatic meal history), `217e32d` (v40, before the saved meals redesign),
   `405378d` (v45, before the tests, tips and tidy-up), `2eecb9b` (v46 with the full checks, before the code was
-  unpacked), `c2e93a7` (v47, before Food Insights and voice got their own files), `3176c84` (v48, before food.js was split).
+  unpacked), `c2e93a7` (v47, before Food Insights and voice got their own files), `3176c84` (v48, before food.js was split),
+  `cda9229` (v49, before the day and week calendar).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

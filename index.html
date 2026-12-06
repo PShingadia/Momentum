@@ -86,7 +86,7 @@
     <div class="card">
       <div class="daynav">
         <button type="button" id="food-prev" aria-label="Previous day">&#8249;</button>
-        <div class="label" id="food-day-label">Today</div>
+        <button type="button" class="label cal-open" id="food-day-label" aria-expanded="false" aria-label="Choose a day">Today</button>
         <button type="button" id="food-next" aria-label="Next day">&#8250;</button>
       </div>
       <div id="food-day-total"></div>
@@ -101,7 +101,7 @@
     <div class="card">
       <div class="daynav">
         <button type="button" id="ex-week-prev" aria-label="Previous week">&#8249;</button>
-        <div class="label" id="ex-week-label">This week</div>
+        <button type="button" class="label cal-open" id="ex-week-label" aria-expanded="false" aria-label="Choose a week">This week</button>
         <button type="button" id="ex-week-next" aria-label="Next week">&#8250;</button>
       </div>
       <div id="exercise-summary"></div>
@@ -341,6 +341,7 @@
 <script src="commonfoods.js"></script>
 <script src="foodsearch.js"></script>
 <script src="js/core.js"></script>
+<script src="js/calendar.js"></script>
 <script src="js/today.js"></script>
 <script src="js/food.js"></script>
 <script src="js/gestures.js"></script>

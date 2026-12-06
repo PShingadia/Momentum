@@ -14,7 +14,7 @@
     card.addEventListener(
       'touchstart',
       function (e) {
-        on = !e.target.closest('.swipe,button,input,select,textarea,a,.fsugg');
+        on = !e.target.closest('.swipe,button,input,select,textarea,a,.fsugg,.cal-pop');
         if (!on) return;
         x0 = e.touches[0].clientX;
         y0 = e.touches[0].clientY;

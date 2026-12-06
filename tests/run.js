@@ -340,6 +340,121 @@ test('exercise: logging a session adds it to the week', async browser => {
   await ctx.close();
 });
 
+/* ---------- the calendar under the day and week labels ---------- */
+test('calendar: tap the day to pick another, with a dot for how each day went', async browser => {
+  const {page, ctx, errors, tab, run} = await openApp(browser);
+  await tab('food');
+  await page.click('#food-day-label');
+  const r = await page.evaluate(() => {
+    const pop = $('cal-pop');
+    // the dots, worked out again here from each day's food and that day's own target
+    const bad = [...pop.querySelectorAll('.cal-day:not(.out)')].filter(b => {
+      const d = b.dataset.calDay,
+        cal = foodOn(d).reduce((s, f) => s + num(f.calories), 0),
+        t = dayTargetsFor(d).cal,
+        want = !foodOn(d).length ? '' : cal > t * 1.1 ? 'over' : cal < t * 0.9 ? 'under' : 'on';
+      return b.querySelector('.cal-dot').className.replace('cal-dot', '').trim() !== want;
+    });
+    return {
+      title: pop.querySelector('.cal-title').textContent,
+      first: pop.querySelector('.cal-wd span').textContent,
+      sel: pop.querySelector('.cal-day.sel').dataset.calDay,
+      dots: pop.querySelectorAll('.cal-dot.on,.cal-dot.over,.cal-dot.under').length,
+      futureDots: [...pop.querySelectorAll('.cal-day')].filter(
+        b => b.dataset.calDay > '2026-12-04' && b.querySelector('.cal-dot').className !== 'cal-dot '
+      ).length,
+      bad: bad.map(b => b.dataset.calDay),
+      key: !!pop.querySelector('.cal-key'),
+      expanded: $('food-day-label').getAttribute('aria-expanded')
+    };
+  });
+  check(
+    /^December 2026/.test(r.title) && r.first === 'SAT' && r.sel === '2026-12-04',
+    'it opens on this month, weeks from Saturday, today chosen',
+    r
+  );
+  check(
+    r.dots > 0 && !r.bad.length && !r.futureDots && r.key,
+    'each day’s dot matches its food against its target; none where nothing was recorded',
+    r
+  );
+  check(r.expanded === 'true', 'the label says the calendar is open');
+  // month and year picker, then a day
+  await page.click('#cal-pop .cal-title');
+  const months = await page.evaluate(() => $('cal-pop').querySelectorAll('.cal-months button').length);
+  check(months === 12, 'tapping the month name shows the twelve months', months);
+  await page.click('#cal-pop [data-cal="-1"]');
+  await page.click('#cal-pop [data-cal-month="10"]');
+  const t2 = await page.evaluate(() => $('cal-pop').querySelector('.cal-title').textContent);
+  check(/^November 2025/.test(t2), 'a year back, then November', t2);
+  await page.click('#cal-pop [data-cal-day="2025-11-15"]');
+  await page.waitForTimeout(250);
+  const p = await page.evaluate(() => ({
+    open: !!$('cal-pop'),
+    day: state.foodDate,
+    label: $('food-day-label').textContent
+  }));
+  check(
+    !p.open && p.day === '2025-11-15' && /15 Nov/.test(p.label),
+    'tapping a day goes straight to it and closes the calendar',
+    p
+  );
+  await page.click('#food-day-label');
+  await page.mouse.click(6, 420); // the page margin beside the cards
+  await page.waitForTimeout(200);
+  check(!(await page.evaluate(() => !!$('cal-pop'))), 'a tap outside closes it');
+  // exercise: weeks
+  await tab('exercise');
+  await page.evaluate(() => {
+    const s = $('ex-type-sel');
+    s.value = s.options[1].value;
+    s.dispatchEvent(new Event('change'));
+  });
+  await page.fill('#ex-duration', '30');
+  await page.click('#exercise-form button[type=submit]');
+  await page.waitForTimeout(400);
+  await page.click('#ex-week-label');
+  const e = await page.evaluate(() => {
+    const pop = $('cal-pop'),
+      w = pop.querySelector('.cal-week.sel');
+    const bad = [...pop.querySelectorAll('.cal-day')].filter(b => {
+      const d = b.dataset.calDay,
+        want = d <= todayStr() && sessionsOn(d).length > 0;
+      return b.querySelector('.cal-dot').classList.contains('dot') !== want;
+    });
+    return {
+      sel: w && [...w.querySelectorAll('.cal-day')].map(b => b.dataset.calDay),
+      dots: pop.querySelectorAll('.cal-dot.dot').length,
+      bad: bad.map(b => b.dataset.calDay)
+    };
+  });
+  check(
+    e.sel && e.sel[0] === '2026-11-28' && e.sel.includes('2026-12-04'),
+    'Exercise: this week (Saturday to Friday) is marked',
+    e.sel
+  );
+  check(e.dots > 0 && !e.bad.length, 'Exercise: a dot on each day with a session (today’s, just logged)', e);
+  await page.click('#cal-pop [data-cal-day="2026-12-01"]');
+  await page.click('#ex-week-label');
+  await page.click('#cal-pop [data-cal="-1"]');
+  await page.click('#cal-pop [data-cal-day="2026-11-10"]');
+  await page.waitForTimeout(250);
+  const w = await page.evaluate(() => ({ws: state.exWeekStart, label: $('ex-week-label').textContent}));
+  check(w.ws === '2026-11-07' && /7 Nov/.test(w.label), 'Exercise: tapping a day opens its week', w);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+  // fits a narrow phone
+  const n = await openApp(browser, {width: 320});
+  await n.tab('food');
+  await n.page.click('#food-day-label');
+  const fit = await n.page.evaluate(() => {
+    const b = $('cal-pop').getBoundingClientRect();
+    return {left: b.left, right: b.right, w: document.documentElement.clientWidth};
+  });
+  check(fit.left >= 0 && fit.right <= fit.w, 'the calendar fits a 320 px phone', fit);
+  await n.ctx.close();
+});
+
 /* ---------- saved meals ---------- */
 test('saved meals: an every-day meal logs itself, can be skipped for today and brought back', async browser => {
   const {page, ctx, errors, tab} = await openApp(browser);

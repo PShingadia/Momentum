@@ -158,6 +158,19 @@ $('ex-week-next').addEventListener('click', function () {
   state.exWeekStart = addDays(state.exWeekStart || startOfWeek(todayStr()), 7);
   renderExercise();
 });
+// tap the week for a calendar; a dot marks each day with a session, and any day opens its week
+$('ex-week-label').addEventListener('click', function () {
+  calToggle({
+    label: this,
+    sel: state.exWeekStart || startOfWeek(todayStr()),
+    week: true,
+    mark: calExMark,
+    pick: function (d) {
+      state.exWeekStart = startOfWeek(d);
+      renderExercise();
+    }
+  });
+});
 $('exercise-list').addEventListener('click', function (e) {
   var mb = e.target.closest('[data-exmenu]');
   if (mb) {

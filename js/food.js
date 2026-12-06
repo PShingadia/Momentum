@@ -207,6 +207,21 @@ $('food-next').addEventListener('click', function () {
   state.foodDate = addDays(state.foodDate, 1);
   renderFood();
 });
+// tap the day for a calendar; each day's dot shows how it went against that day's calorie target
+$('food-day-label').addEventListener('click', function () {
+  calToggle({
+    label: this,
+    sel: state.foodDate,
+    mark: calFoodMark,
+    legend:
+      '<div class="cal-key"><span><i class="cal-dot on"></i>On target</span><span><i class="cal-dot over"></i>Over</span>' +
+      '<span><i class="cal-dot under"></i>Under</span></div>',
+    pick: function (d) {
+      state.foodDate = d;
+      renderFood();
+    }
+  });
+});
 $('food-list').addEventListener('click', function (e) {
   var ag = e.target.closest('[data-again-food]');
   if (ag) {
