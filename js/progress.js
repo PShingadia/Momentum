@@ -280,39 +280,65 @@ function buildMiniChart(field) {
     '</svg>'
   );
 }
+/* Progress › Milestones: the steps to the goal weight (weightMilestones in core.js), reached ones ticked with the day
+   the 7-day average got there, the rest with a date at the current pace. A long road shows the last two reached,
+   the next five and the goal. */
 function buildRoadHtml() {
-  var g = state.goals;
-  if (!g || !num(g.targetWeight)) return '';
-  var target = num(g.targetWeight),
-    cur = currentWeight();
-  if (!cur) return '';
-  var up = target > cur,
-    rr = weeklyRate(),
-    start = num(g.startWeight) || cur,
-    step = wUnit() === 'lb' ? 2 / 2.20462 : 1,
-    steps = [];
-  if (up) for (var m = start + step; m < target; m += step) steps.push(m);
-  else for (var m2 = start - step; m2 > target; m2 -= step) steps.push(m2);
-  steps.push(target);
-  var rows = steps
-    .map(function (s) {
-      var reached = up ? cur >= s : cur <= s;
+  var ms = weightMilestones();
+  if (!ms) return '';
+  var done = ms.items.filter(function (m) {
+      return m.reached && !m.goal;
+    }),
+    ahead = ms.items.filter(function (m) {
+      return !m.reached && !m.goal;
+    }),
+    goal = ms.items[ms.items.length - 1],
+    shown = done.slice(-2).concat(ahead.slice(0, 5), [goal]),
+    nextKg = ahead.length ? ahead[0].kg : goal.kg;
+  var rows = shown
+    .map(function (m) {
+      var when = m.reached
+        ? m.since
+          ? 'Reached ' + shortDate(m.since)
+          : 'Reached'
+        : m.eta
+          ? 'around ' + m.eta
+          : 'not at this pace';
+      var cls = m.reached ? ' reached' : m.kg === nextKg ? ' next' : '';
       return (
         '<div class="road-row' +
-        (reached ? ' reached' : '') +
-        '"><span>' +
-        wTxt(s, 0) +
-        '</span><span class="eta">' +
-        (reached ? 'reached' : etaFor(s, cur, rr) || '—') +
+        cls +
+        '"><span class="road-mark" aria-hidden="true"></span><b>' +
+        wTxt(m.kg, 0) +
+        (m.goal ? ' · goal' : '') +
+        '</b><span class="eta">' +
+        when +
         '</span></div>'
       );
     })
     .join('');
-  var pace = rr
-    ? (rr.rate >= 0 ? '+' : '') + wDisp(rr.rate).toFixed(2) + ' ' + wUnit() + '/week (' + rr.basis + ')'
-    : 'Pace appears after 2 weeks of weigh-ins.';
+  var pace = ms.rr
+    ? 'Dates at your current pace: ' +
+      (ms.rr.rate >= 0 ? '+' : '') +
+      wDisp(ms.rr.rate).toFixed(2) +
+      ' ' +
+      wUnit() +
+      ' a week (' +
+      ms.rr.basis +
+      ').'
+    : 'Dates appear after 2 weeks of weigh-ins.';
   return (
-    '<div class="card"><h2>Road to ' + wTxt(target, 0) + '</h2><p class="subhead">' + pace + '</p>' + rows + '</div>'
+    '<div class="card" data-fold-sum="Next: ' +
+    wTxt(nextKg, 0) +
+    '"><h2>Milestones</h2><p class="subhead">From ' +
+    wTxt(ms.start) +
+    ' to your goal of ' +
+    wTxt(ms.target) +
+    '. ' +
+    pace +
+    '</p>' +
+    rows +
+    '</div>'
   );
 }
 function fmtDelta(v, unit) {

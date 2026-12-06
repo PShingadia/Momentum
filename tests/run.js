@@ -36,8 +36,10 @@ async function openApp(browser, opts = {}) {
   });
   const page = await ctx.newPage();
   // a fixed clock, or with liveClock one the test can wind forward (page.clock.runFor) to fire the app's timers
-  if (opts.liveClock) await page.clock.install({time: NOW});
-  else await page.clock.setFixedTime(NOW);
+  // opts.today: another day for the clock and the made-up data (default the Friday TODAY)
+  const now = opts.today ? new Date(opts.today + 'T12:00:00Z') : NOW;
+  if (opts.liveClock) await page.clock.install({time: now});
+  else await page.clock.setFixedTime(now);
   // each test has its own new browser context, so the phone's storage starts empty; this fills in the starting
   // values only where nothing is stored yet, so reopening the app (page.reload) keeps what the app saved
   await page.addInitScript(
@@ -52,7 +54,7 @@ async function openApp(browser, opts = {}) {
   );
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  const rows = await useFakes(page, {goalType: opts.goal || 'recomp', today: TODAY});
+  const rows = await useFakes(page, {goalType: opts.goal || 'recomp', today: opts.today || TODAY});
   await page.goto(APP);
   await page.waitForFunction(() => window.state && state.ready, null, {timeout: 10000});
   await page.waitForTimeout(400);
@@ -88,6 +90,150 @@ test('every tab opens without errors, for each goal', async browser => {
     check(!errors.length, `${goal}: no errors`, errors);
     await ctx.close();
   }
+});
+
+/* ---------- coaching: training this week, milestones, overload and plateau ---------- */
+test('training: judged on this week’s planned days so far, so a new week isn’t “behind”', async browser => {
+  const routine = {mon: ['Push'], tue: ['Pull'], wed: ['Legs'], thu: ['Push'], fri: [], sat: ['Pull'], sun: ['Legs']};
+  const flagOf = () => analyzeWeek().flags.find(f => /^Training/.test(f.title)) || null;
+  // Sunday 6 Dec: Saturday and Sunday done, nothing logged last week
+  let {page, ctx, errors, run} = await openApp(browser, {today: '2026-12-06'});
+  await run(
+    r => {
+      DB.doc('plan/weekly').set(Object.assign({startDate: '2026-10-01'}, r));
+      DB.collection('exercise').add({date: '2026-12-05', type: 'Pull', durationMin: 60, intensity: 'moderate'});
+      DB.collection('exercise').add({date: '2026-12-06', type: 'Legs', durationMin: 60, intensity: 'moderate'});
+    },
+    routine,
+    600
+  );
+  const sun = await page.evaluate(flagOf);
+  check(sun === null, 'Sunday, two done of two planned: not behind', sun);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+  // Friday 4 Dec: 2 of the 6 planned days so far done
+  ({page, ctx, errors, run} = await openApp(browser));
+  await run(
+    r => {
+      DB.doc('plan/weekly').set(Object.assign({startDate: '2026-10-01'}, r));
+      DB.collection('exercise').add({date: '2026-11-28', type: 'Pull', durationMin: 60, intensity: 'moderate'});
+      DB.collection('exercise').add({date: '2026-12-01', type: 'Pull', durationMin: 60, intensity: 'moderate'});
+    },
+    routine,
+    600
+  );
+  const fri = await page.evaluate(flagOf);
+  check(
+    fri &&
+      fri.title === 'Training is behind this week' &&
+      /^2 of 6 planned sessions done so far this week/.test(fri.evidence),
+    'Friday, 2 of 6 planned done: behind, with the count',
+    fri
+  );
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('milestones: a step every kg on whole numbers, reached ones dated, the next on Today', async browser => {
+  const {page, ctx, errors, run, tab} = await openApp(browser);
+  const ms = await page.evaluate(() => weightMilestones().items.map(m => +m.kg.toFixed(2)));
+  check(JSON.stringify(ms) === '[72,73,74,75]', 'from 71 to 75 kg: 72, 73, 74 and the goal', ms);
+  await tab('progress');
+  const card = await page.evaluate(() => {
+    const c = [...document.querySelectorAll('#view-progress .card')].find(x => /^Milestones/.test(x.textContent));
+    return (
+      c && {
+        rows: c.querySelectorAll('.road-row').length,
+        next: (c.querySelector('.road-row.next') || {}).textContent,
+        goal: /75 kg · goal/.test(c.textContent)
+      }
+    );
+  });
+  check(
+    card && card.rows === 4 && /^72 kg/.test(card.next) && card.goal,
+    'Progress: the Milestones card, 72 kg next',
+    card
+  );
+  await tab('today');
+  const hero = await page.evaluate(() => ({
+    next: ($('hero-goal').querySelector('.hero-next') || {}).textContent,
+    ticks: $('hero-goal').querySelectorAll('.hero-bar i').length
+  }));
+  check(/^Next: 72 kg/.test(hero.next) && hero.ticks === 3, 'Today: the next milestone and a tick for each', hero);
+  // started lower: the ones passed are ticked with the day the 7-day average got there
+  await run(() => DB.doc('goals/current').update({startWeight: 68.5}), null, 500);
+  const done = await page.evaluate(() =>
+    weightMilestones()
+      .items.filter(m => m.reached)
+      .map(m => [m.kg, m.since])
+  );
+  check(
+    done.length >= 2 && done.every(d => /^\d{4}-\d\d-\d\d$/.test(d[1])),
+    'reached milestones carry the date they were reached',
+    done
+  );
+  // pounds: a step every 2 lb
+  await run(() => DB.doc('goals/current').update({units: 'lb', startWeight: 71}), null, 500);
+  const lb = await page.evaluate(() => weightMilestones().items.map(m => Math.round(wDisp(m.kg) * 10) / 10));
+  check(lb.slice(0, -1).every(v => v % 2 === 0) && lb[0] === 158, 'in pounds: every 2 lb (158, 160, …)', lb);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('overload and plateau: Saturday’s one-tap question, and the plateau picks one fix', async browser => {
+  const {page, ctx, errors, run, tab} = await openApp(browser, {today: '2026-12-05'});
+  await tab('coach');
+  const ask = await page.evaluate(() => (document.querySelector('.ov-ask p') || {}).textContent);
+  check(ask === 'Did you add weight or reps last week?', 'Saturday: the briefing asks about last week', ask);
+  await page.evaluate(() => document.querySelector('[data-ov="y"]').click());
+  await page.waitForTimeout(500);
+  const saved = await page.evaluate(() => ({
+    c: state.checkins['2026-11-28'],
+    undo: getComputedStyle($('toast-undo')).display !== 'none',
+    report: state.reportText
+  }));
+  check(saved.c && saved.c.overload === true && saved.undo, 'Yes is saved for that week, with Undo', saved);
+  check(/Overload: added weight or reps/.test(saved.report), 'the weekly report says so', saved.report);
+  // three flat weeks: weight 71.5 every day
+  await run(
+    () => {
+      for (let i = 0; i < 30; i++) {
+        const d = addDays(todayStr(), -i);
+        DB.collection('weighins').doc(d).set({date: d, weightKg: 71.5});
+      }
+    },
+    null,
+    800
+  );
+  const pick = async (setup, goal) =>
+    page.evaluate(
+      ([s, g]) => {
+        state.checkins = s.checkins;
+        Object.keys(state.weighins).forEach(d => (state.weighins[d].sleepHours = s.sleep || 0));
+        state.goals.goalType = g;
+        const a = analyzeWeek(),
+          f = a.flags.find(x => /^Plateau|^Lifts/.test(x.title));
+        return {title: f && f.title, fix: f && f.fix, wins: a.wins};
+      },
+      [setup, goal || 'recomp']
+    );
+  let r = await pick({checkins: {}});
+  check(
+    r.title === 'Plateau: weight flat for 3 weeks' && /150 kcal/.test(r.fix),
+    'flat, sleep and lifts unknown: calories',
+    r
+  );
+  const no2 = {'2026-11-28': {overload: false}, '2026-11-21': {overload: false}};
+  r = await pick({checkins: no2});
+  check(/2\.5 kg/.test(r.fix), 'flat, no overload 2 weeks: training', r);
+  r = await pick({checkins: no2, sleep: 6});
+  check(/7\+ hours/.test(r.fix), 'flat and short of sleep: sleep first', r);
+  r = await pick({checkins: no2}, 'maintain');
+  check(r.title === 'Lifts not progressing', 'Maintain: no plateau on weight, but lifts not progressing is flagged', r);
+  r = await pick({checkins: {'2026-11-28': {overload: true}, '2026-11-21': {overload: true}}}, 'maintain');
+  check(r.wins.includes('Progressive overload 2 weeks running.'), 'two weeks of overload: a win', r.wins);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
 });
 
 /* ---------- phone storage ---------- */

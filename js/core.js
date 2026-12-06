@@ -44,6 +44,7 @@ var state = {
   skips: {},
   away: {},
   coach: {},
+  checkins: {},
   foodDate: todayStr(),
   editingFoodId: null,
   editingAuto: null,
@@ -361,6 +362,16 @@ function plannedOn(d, logged) {
     });
   }
   return out;
+}
+/* Days from a to b (inclusive) on which the routine plans a session (from its start, not while away). */
+function plannedDaysIn(a, b) {
+  var n = 0,
+    start = state.plan && state.plan.startDate;
+  for (var d = a; d <= b; d = addDays(d, 1)) {
+    var p = planFor(d);
+    if (p && p.length && (!start || d >= start) && !isAway(d)) n++;
+  }
+  return n;
 }
 /* Sessions actually done between two days: logged ones only (today's plan isn't done until it's logged). */
 function doneIn(a, b) {
@@ -1001,6 +1012,72 @@ function weeklyRate() {
   var c = weightAvgEnding(addDays(t, -7), 7);
   if (a.n >= 2 && c.n >= 2) return {rate: a.avg - c.avg, basis: '2-week trend'};
   return null;
+}
+/* Weight milestones on the way to the goal weight: a step every 1 kg (2 lb), on whole numbers in the user's unit,
+   then the goal itself. Each says whether it's reached (the 7-day average is past it), since when (the day the
+   average last crossed it) and, if not, roughly when at the current pace (weeklyRate). Used by the hero (the next
+   one, and ticks on the goal bar) and Progress (the Milestones card). Worked out from the weigh-ins on the phone. */
+var MS_CACHE = {key: null, val: null}; // worked out again only when the weigh-ins, goals or day change
+function weightMilestones() {
+  var g = state.goals,
+    key = [state.weighins, g, todayStr()];
+  if (
+    MS_CACHE.key &&
+    MS_CACHE.key.every(function (k, i) {
+      return k === key[i];
+    })
+  )
+    return MS_CACHE.val;
+  MS_CACHE.key = key;
+  MS_CACHE.val = milestonesNow(g);
+  return MS_CACHE.val;
+}
+function milestonesNow(g) {
+  var target = g ? num(g.targetWeight) : 0,
+    cur = currentWeight();
+  if (!target || !cur) return null;
+  var start = num(g.startWeight) || num(g.currentWeight) || cur,
+    up = target > start,
+    rr = weeklyRate(),
+    stepD = wUnit() === 'lb' ? 2 : 1,
+    sD = wDisp(start),
+    tD = wDisp(target),
+    kgs = [];
+  var v = up ? Math.floor(sD / stepD) * stepD + stepD : Math.ceil(sD / stepD) * stepD - stepD;
+  for (; up ? v < tD - 0.05 : v > tD + 0.05; v += up ? stepD : -stepD) kgs.push(wToKg(v));
+  kgs.push(target);
+  // when the 7-day average last crossed each one (and stayed past it)
+  var since = {},
+    days = Object.keys(state.weighins)
+      .filter(function (d) {
+        return num(state.weighins[d].weightKg) > 0;
+      })
+      .sort();
+  days.forEach(function (d) {
+    var a = weightAvgEnding(d, 7).avg;
+    kgs.forEach(function (m, i) {
+      var past = up ? a >= m : a <= m;
+      if (past && !since[i]) since[i] = d;
+      if (!past) since[i] = null;
+    });
+  });
+  return {
+    start: start,
+    target: target,
+    cur: cur,
+    up: up,
+    rr: rr,
+    items: kgs.map(function (m, i) {
+      var reached = up ? cur >= m : cur <= m;
+      return {
+        kg: m,
+        goal: i === kgs.length - 1,
+        reached: reached,
+        since: reached ? since[i] || null : null,
+        eta: reached ? null : etaFor(m, cur, rr)
+      };
+    })
+  };
 }
 function etaFor(targetKg, cur, rr) {
   if (!rr || !rr.rate) return null;

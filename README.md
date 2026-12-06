@@ -22,7 +22,7 @@ units and goal (Lose weight, Maintain, Build muscle & stay lean, Build muscle / 
 | `commonfoods.js` | Everyday UK foods with typical portions. |
 | `js/errors.js` | Catches anything that breaks and keeps it for ⚙ › App problems (loaded first). |
 | `js/core.js` | Shared state and helpers; routine (sessions, automatic meals, skips, away dates); targets and totals; tabs. |
-| `js/today.js` | Hero card, Today screen, the coaching engine (flags and wins for each goal), skipping and moving sessions. |
+| `js/today.js` | Hero card (goal bar with milestone ticks and the next one), Today screen, the coaching engine (flags and wins for each goal: training this week against the routine, the plateau detector), the Saturday overload question (`checkins`), skipping and moving sessions. |
 | `js/calendar.js` | The calendar that drops down from the day (Food) or the week (Exercise): month and year picker, a dot per day for how it went against the calorie target, or for a session. |
 | `js/food.js` | Food tab: the day's log (tap to edit, delete, add again, copy a day) and the Add food form (servings, macros, favourites). |
 | `js/gestures.js` | Phone gestures across the app: swipe cards for the previous or next day or week, pull to refresh, drag sheets closed, swipe rows for Delete, Skip, Move or Add again. |
@@ -61,6 +61,11 @@ The scripts are plain JavaScript sharing one global scope, with no build step.
 - **Chart scales:** each chart is centred on the user's first five readings, with a band suited to the measure
   (weight ±3% and stretched to the goal, waist ±10%, body fat ±4 points, muscle ±3, visceral ±3, resting HR ±10 bpm),
   widened if a reading falls outside. Charts start at the first reading and grow to their full length.
+- **Milestones and plateaus:** `weightMilestones()` in core.js gives a step every 1 kg (2 lb) to the goal weight,
+  reached ones dated and the rest at the current pace (the hero shows the next one, Progress lists them). Each Saturday
+  the briefing asks once whether you added weight or reps last week (collection `checkins`, one doc per week). The
+  plateau detector (`analyzeWeek` in today.js): weight flat 3 weeks and waist not down → one fix, sleep first (under
+  7 h), then training (no overload 2 weeks running), then calories.
 - **Coaching by goal:** calorie warnings for Lose, Maintain and General fitness; carb and under-eating nudges and the
   Saturday waist check for the two build goals; the weekly verdict compares the 2-week weight trend with the goal.
 - **Safety net:** `db.js` keeps what was there before every add, change or delete for 30 days (collection

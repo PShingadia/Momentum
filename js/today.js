@@ -29,7 +29,24 @@ function renderHeroGoal() {
   }
   var span = target - start,
     pct = span ? clamp((cur - start) / span, 0, 1) * 100 : 100,
-    eta = etaFor(target, cur, weeklyRate());
+    eta = etaFor(target, cur, weeklyRate()),
+    ms = weightMilestones(),
+    next =
+      ms &&
+      ms.items.filter(function (m) {
+        return !m.reached && !m.goal;
+      })[0];
+  // a tick on the bar at each milestone, and the next one under it (weightMilestones in core.js)
+  var ticks = ms
+    ? ms.items
+        .filter(function (m) {
+          return !m.goal;
+        })
+        .map(function (m) {
+          return '<i style="left:' + (span ? clamp((m.kg - start) / span, 0, 1) * 100 : 0).toFixed(1) + '%"></i>';
+        })
+        .join('')
+    : '';
   el.innerHTML =
     '<div class="hero-road"><div class="hero-road-row"><span>' +
     wTxt(start) +
@@ -40,7 +57,17 @@ function renderHeroGoal() {
     '</span></div>' +
     '<div class="hero-bar"><span style="width:' +
     Math.max(3, pct).toFixed(0) +
-    '%"></span></div>' +
+    '%"></span>' +
+    ticks +
+    '</div>' +
+    (next
+      ? '<div class="hero-next"><b>Next: ' +
+        wTxt(next.kg, 0) +
+        '</b> ' +
+        (next.eta ? 'around ' + next.eta.replace(' ' + new Date().getFullYear(), '') + ' · ' : '') + // the year only if not this one
+        wTxt(Math.abs(next.kg - cur)) +
+        ' to go</div>'
+      : '') +
     (eta ? '<div class="hero-eta">On pace to reach ' + wTxt(target, 0) + ' around ' + eta + '</div>' : '') +
     '</div>';
 }
@@ -488,6 +515,52 @@ function foodFix(gap, list, key, unit) {
         ' gap; build up the rest over two weeks.'
     : 'Add ' + txt + ' = +' + sum + unit + ' a day.';
 }
+/* Progressive overload, from one tap a week: Saturday's briefing asks "Did you add weight or reps this week?" about the
+   week just ended (asked until Monday). Answers are kept in the checkins collection, one doc per week (id = the
+   week's Saturday): {week, overload: true|false, at}. overloadRun counts the latest unbroken run of the same answer,
+   newest week first; an unanswered week ends the run. */
+function overloadRun() {
+  var out = {yes: 0, no: 0},
+    w = addDays(startOfWeek(todayStr()), -7),
+    first = state.checkins[w];
+  if (!first) return out;
+  for (var k = 0; k < 52; k++, w = addDays(w, -7)) {
+    var c = state.checkins[w];
+    if (!c || c.overload !== first.overload) break;
+    out[c.overload ? 'yes' : 'no']++;
+  }
+  return out;
+}
+function overloadAskHtml(week) {
+  var c = state.checkins[week];
+  if (c)
+    return (
+      '<div class="ov-ask done"><span>' +
+      (c.overload ? '✓ Added weight or reps last week.' : 'No added weight or reps last week.') +
+      '</span><button type="button" class="btn small" data-ov="' +
+      (c.overload ? 'n' : 'y') +
+      '" data-ov-week="' +
+      week +
+      '">Change</button></div>'
+    );
+  return (
+    '<div class="ov-ask"><p>Did you add weight or reps last week?</p><div class="btn-row">' +
+    '<button type="button" class="btn primary" data-ov="y" data-ov-week="' +
+    week +
+    '">Yes</button><button type="button" class="btn" data-ov="n" data-ov-week="' +
+    week +
+    '">No</button></div></div>'
+  );
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-ov]');
+  if (!b) return;
+  var yes = b.dataset.ov === 'y';
+  DB.collection('checkins')
+    .doc(b.dataset.ovWeek)
+    .set({week: b.dataset.ovWeek, overload: yes, at: new Date().toISOString()});
+  showToast(yes ? 'Saved: you added weight or reps.' : 'Saved: no added weight or reps.');
+});
 function analyzeWeek() {
   var t = goalTypeNow(),
     today = todayStr(),
@@ -632,22 +705,22 @@ function analyzeWeek() {
       });
     else if (n - pl >= 5) wins.push('Protein on target ' + (n - pl) + ' of ' + n + ' days.');
   }
+  /* Training: this week so far (weeks run Saturday to Friday, as everywhere in the app) against the routine's
+     planned days that have already passed, so a new week, a rest day or a routine changed mid-week never reads as
+     "behind". With no routine, the weekly goal spread over the days gone. */
   var goalS = num(g.weeklyExerciseGoal),
-    sess = distinctDates(doneIn(addDays(today, -6), today));
-  var history =
-    (state.plan && state.plan.startDate && state.plan.startDate <= addDays(today, -7)) ||
-    state.exercise.some(function (x) {
-      return x.date <= addDays(today, -7);
-    });
-  if (goalS && sess < goalS && history)
+    wk0 = startOfWeek(today),
+    doneW = distinctDates(doneIn(wk0, today)),
+    dueW = state.plan ? plannedDaysIn(wk0, addDays(today, -1)) : Math.floor((goalS * weekIdx(today)) / 7);
+  if (dueW && doneW < dueW)
     flags.push({
-      sev: ((goalS - sess) / goalS) * 0.8,
-      title: 'Training sessions are behind',
-      evidence: sess + ' of ' + goalS + ' sessions in the last 7 days.',
+      sev: ((dueW - doneW) / dueW) * 0.8,
+      title: 'Training is behind this week',
+      evidence: doneW + ' of ' + dueW + ' planned session' + (dueW === 1 ? '' : 's') + ' done so far this week.',
       fix: 'Fit the next planned session in today, or move a skipped one to a free day.',
       why: 'Consistent training is the signal that tells your body to build muscle.'
     });
-  else if (goalS && sess >= goalS) wins.push(sess + ' training sessions in the last 7 days.');
+  else if (goalS && doneW >= goalS) wins.push(doneW + ' training sessions this week.');
   var sl = [],
     wc = 0;
   for (var k = 0; k < 7; k++) {
@@ -703,26 +776,69 @@ function analyzeWeek() {
       fix: 'Weigh in each morning after the bathroom, before food. It takes ten seconds.',
       why: 'Daily readings make the weekly trend reliable, so target changes are based on fact.'
     });
+  /* Plateau detector. For goals where weight should move (build and lose): weight flat for 3 weeks and the waist not
+     coming down. The fix is the one most likely to help, in this order: sleep (under 7 h), training (no added weight
+     or reps two weeks running, from the Saturday question), then calories. For any goal, two weeks of no overload
+     on its own is flagged too, and a run of it is a win. */
   var a7 = weightAvgEnding(today, 7),
-    b7 = weightAvgEnding(addDays(today, -21), 7);
-  if (a7.n >= 3 && b7.n >= 3) {
-    if (isBuildGoal(t) && a7.avg - b7.avg < 0.2)
-      flags.push({
-        sev: 0.6,
-        title: 'Weight has stalled for 3 weeks',
-        evidence: '7-day average ' + wTxt(a7.avg) + ' vs ' + wTxt(b7.avg) + ' three weeks ago.',
-        fix: 'If your waist isn’t shrinking either, add 150 kcal a day from carbs (about 40g more rice at dinner) and recheck in two weeks.',
-        why: 'If weight and waist are both flat, the surplus has gone and muscle growth slows with it.'
-      });
-    if (t === 'lose' && a7.avg - b7.avg > -0.2)
-      flags.push({
-        sev: 0.6,
-        title: 'Weight loss has stalled',
-        evidence: '7-day average ' + wTxt(a7.avg) + ' vs ' + wTxt(b7.avg) + ' three weeks ago.',
-        fix: 'Trim 150 kcal a day and add 2,000 steps.',
-        why: 'Your body adapts; small adjustments restart progress.'
-      });
-  }
+    b7 = weightAvgEnding(addDays(today, -21), 7),
+    ov = overloadRun(),
+    sleepAvg = sl.length >= 3 ? sa : null,
+    zNow = avgWeighinField(datesInRange(addDays(today, -13), 14), 'waistCm'),
+    zThen = avgWeighinField(datesInRange(addDays(today, -34), 14), 'waistCm'),
+    waistDown = zNow != null && zThen != null && zNow - zThen <= -0.5,
+    liftFix = 'Add 2.5 kg or one rep to your main lifts each session this week.';
+  var flat =
+    a7.n >= 3 &&
+    b7.n >= 3 &&
+    !waistDown &&
+    ((isBuildGoal(t) && a7.avg - b7.avg < 0.2) || (t === 'lose' && a7.avg - b7.avg > -0.2));
+  if (flat) {
+    var ev =
+      '7-day average ' +
+      wTxt(a7.avg) +
+      ' vs ' +
+      wTxt(b7.avg) +
+      ' three weeks ago' +
+      (zNow != null && zThen != null
+        ? ', waist ' + (zNow - zThen >= 0 ? '+' : '') + zDisp(zNow - zThen).toFixed(1) + ' ' + zUnit()
+        : '') +
+      '.' +
+      (sleepAvg != null ? ' Sleep ' + sleepAvg.toFixed(1) + ' h' + (sleepAvg < 7 ? '.' : ': fine.') : '') +
+      (ov.no >= 2 ? ' No added weight or reps for ' + ov.no + ' weeks.' : ov.yes ? ' Lifts going up.' : '');
+    var pf =
+      sleepAvg != null && sleepAvg < 7
+        ? {
+            fix: 'Get to 7+ hours first: lights out 30 minutes earlier every night this week.',
+            why: 'Muscle repair and appetite both depend on sleep; short nights stall progress whatever you eat.'
+          }
+        : ov.no >= 2
+          ? {fix: liftFix, why: 'Muscles grow when the work gets harder. Calories come next if this doesn’t move it.'}
+          : isBuildGoal(t)
+            ? {
+                fix: 'Add 150 kcal a day from carbs (about 40g more rice at dinner): tap Apply under Progress › Verdict, then give it two weeks.',
+                why: 'With weight and waist both flat, the surplus has gone and muscle growth slows with it.'
+              }
+            : {
+                fix: 'Trim 150 kcal a day and add 2,000 steps.',
+                why: 'Your body adapts; small adjustments restart progress.'
+              };
+    flags.push({
+      sev: 0.6,
+      title: isBuildGoal(t) ? 'Plateau: weight flat for 3 weeks' : 'Plateau: weight loss stalled for 3 weeks',
+      evidence: ev,
+      fix: pf.fix,
+      why: pf.why
+    });
+  } else if (ov.no >= 2)
+    flags.push({
+      sev: 0.35,
+      title: 'Lifts not progressing',
+      evidence: 'No added weight or reps for ' + ov.no + ' weeks.',
+      fix: liftFix,
+      why: 'Muscles grow when the work gets harder; the same weights keep what you have.'
+    });
+  if (ov.yes >= 2) wins.push('Progressive overload ' + ov.yes + ' weeks running.');
   flags.sort(function (a, b) {
     return b.sev - a.sev;
   });
@@ -771,6 +887,8 @@ function buildWeekReport(an) {
       'Food: ' + Math.round(cal) + ' kcal, ' + Math.round(p) + 'g protein, ' + Math.round(c) + 'g carbs a day'
     );
   lines.push('Training: ' + distinctDates(doneIn(ls, addDays(ls, 6))) + ' sessions');
+  if (state.checkins[ls])
+    lines.push('Overload: ' + (state.checkins[ls].overload ? 'added weight or reps' : 'none added'));
   if (an.wins.length) lines.push('Keep: ' + an.wins[0]);
   if (an.flags.length) lines.push('Fix: ' + an.flags[0].title + ' — ' + an.flags[0].fix);
   return lines.join('\n');
@@ -864,13 +982,16 @@ function buildBriefingHtml() {
         wUnit() +
         ' on your average, most likely water. One reading doesn’t change the plan.</div>';
   }
+  var lastWk = addDays(startOfWeek(today), -7);
   if (weekIdx(today) === 0) {
     state.reportText = buildWeekReport(an);
     html +=
       '<div class="brief-sub">Last week</div><div class="report">' +
       escapeHtml(state.reportText) +
-      '</div><button type="button" class="btn small" id="copy-report" style="margin-top:8px">Copy report</button>';
-  }
+      '</div><button type="button" class="btn small" id="copy-report" style="margin-top:8px">Copy report</button>' +
+      overloadAskHtml(lastWk);
+  } else if (weekIdx(today) <= 2 && !state.checkins[lastWk]) html += overloadAskHtml(lastWk); // until Monday
+
   return html + '</div>';
 }
 

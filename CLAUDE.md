@@ -47,7 +47,7 @@ Before committing, go through the change and say in the reply that it was done:
   - `db.js` the data layer: a local copy on the phone synced to his Supabase project (table `docs`: user_id, col,
     id, data). `foodsearch.js` Open Food Facts search and barcodes; `commonfoods.js` everyday UK foods.
 - `sw.js`: **bump `SHELL` (`momentum-shell-vNN`) on every change**, and add any new file to its `CORE` list.
-- Tests: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` runs about 155 browser checks with a
+- Tests: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` runs about 175 browser checks with a
   stand-in Supabase and made-up data (`tests/`, never his account; the app never loads them). Run them before every
   release and add a check for anything new; also look at screenshots at phone width.
 - Battery: Pravin wants the least battery use possible. Nothing may run while the app is hidden: every `setInterval`
@@ -59,6 +59,11 @@ Before committing, go through the change and say in the reply that it was done:
   ones sit in their day on Exercise with "Did you do it?" (Yes logs it, No marks it missed), and Today shows a
   one-line reminder for the last 7 days (`unconfirmedOn` in core.js, `didRowHtml` in exercise.js). Sessions done
   (`doneIn`) never include today's plan until it's logged. Burned calories are active calories ((MET − 1) × kg × h).
+- Coaching (Dec 2026): training is judged on this week (Saturday to Friday) against the routine's planned days that
+  have passed (`plannedDaysIn` in core.js), never the full weekly goal on a rolling 7 days. Weight milestones:
+  `weightMilestones()` (hero and Progress › Milestones). Progressive overload is one tap a week, not logged sets
+  (Pravin doesn't want to log sets): Saturday's briefing asks about last week (`checkins`, `overloadRun`). The plateau
+  detector picks one fix: sleep, then training, then calories.
 - Phone storage: the phone copy lives in localStorage (about 5 MB on an iPhone). ⚙ › Account & data shows how full
   it is (`phoneStore` in goals.js), and Today flags it at 50% (`STORE_WARN`): then move `db.js`'s phone copy to
   IndexedDB, as Xpense Trak does. Pravin asked to be told at 50% so it can be fixed in good time.
@@ -80,5 +85,5 @@ Before committing, go through the change and say in the reply that it was done:
   `405378d` (v45, before the tests, tips and tidy-up), `2eecb9b` (v46 with the full checks, before the code was
   unpacked), `c2e93a7` (v47, before Food Insights and voice got their own files), `3176c84` (v48, before food.js was split),
   `cda9229` (v49, before the day and week calendar), `7701650` (v50, before the calendar's Today button), `fdd4345` (v51 with fixed tests, before the battery checks), `b8b6e11` (v52, before the calorie fixes),
-  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line).
+  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

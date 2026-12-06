@@ -311,6 +311,7 @@ function attach() {
   mapCol('skips', 'skips');
   mapCol('away', 'away');
   mapCol('coach', 'coach');
+  mapCol('checkins', 'checkins');
   mapCol('foodpacks', 'foodpacks');
   mapCol('changes', 'changes');
   state.ready = true;

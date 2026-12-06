@@ -185,11 +185,28 @@ h3,
   font-size: 13px;
 }
 .hero-bar {
+  position: relative;
   height: 8px;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.1);
   margin-top: 6px;
   overflow: hidden;
+}
+.hero-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: rgba(13, 14, 17, 0.6);
+}
+.hero-next {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.72);
+  margin-top: 8px;
+}
+.hero-next b {
+  color: #fff;
 }
 .hero-bar span {
   display: block;
@@ -752,6 +769,31 @@ details.more summary {
 }
 .tip b {
   color: var(--accent);
+}
+.ov-ask {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.ov-ask p {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+.ov-ask .btn-row {
+  margin-top: 0;
+}
+.ov-ask .btn-row .btn {
+  flex: 1;
+}
+.ov-ask.done {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+.ov-ask.done span {
+  flex: 1;
 }
 .report {
   white-space: pre-line;
@@ -1993,9 +2035,9 @@ details.more summary {
 }
 .road-row {
   display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 0;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
   border-bottom: 1px solid var(--border);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
@@ -2003,13 +2045,39 @@ details.more summary {
 .road-row:last-child {
   border-bottom: none;
 }
-.road-row.reached {
-  color: var(--muted);
-  text-decoration: line-through;
+.road-row b {
+  flex: 1;
 }
 .road-row .eta {
   color: var(--muted);
   font-size: 13px;
+}
+/* the mark: a ring, the next one in the accent, a reached one ticked */
+.road-mark {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  box-sizing: border-box;
+}
+.road-row.next .road-mark {
+  border-color: var(--accent);
+}
+.road-row.next .eta {
+  color: var(--accent);
+}
+.road-row.reached b {
+  color: var(--muted);
+}
+.road-row.reached .eta {
+  color: var(--good);
+}
+.road-row.reached .road-mark {
+  border: 0;
+  background: var(--good-soft)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237ce38b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E")
+    center / 13px no-repeat;
 }
 
 .suggest-box {

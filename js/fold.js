@@ -27,7 +27,7 @@ function foldHead(card) {
   if (h.tagName === 'H2') return h;
   return /\b(card-head|brief-head|wk-top)\b/.test(h.className) && h.querySelector('h2') ? h : null;
 }
-// "Thursday’s plan" and "Road to 70 kg" keep their fold when the day or the number changes
+// "Thursday’s plan" keeps its fold when the day changes: days, numbers and units are left out of the name
 function foldName(card, head) {
   if (card.dataset.fold) return card.dataset.fold;
   var h = head.tagName === 'H2' ? head : head.querySelector('h2');
