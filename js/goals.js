@@ -511,6 +511,35 @@ function errorList() {
       return a.at < b.at ? 1 : -1;
     });
 }
+/* Phone storage: everything this app keeps in the phone's small store (localStorage, about 5 MB on an iPhone), as
+   {mb, pct}. Text is counted at 2 bytes a character, so the figure errs on the full side. Worked out at most every
+   10 minutes, when a screen that shows it is drawn (nothing runs on its own). At STORE_WARN Today flags it, so the
+   phone copy can be moved to the larger store (IndexedDB) long before it fills. */
+var STORE_MAX = 5 * 1024 * 1024,
+  STORE_WARN = 0.5,
+  STORE = {at: 0, v: null};
+function phoneStore() {
+  if (STORE.v && Date.now() - STORE.at < 600e3) return STORE.v;
+  var n = 0;
+  try {
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      n += (k.length + (localStorage.getItem(k) || '').length) * 2;
+    }
+  } catch (e) {}
+  STORE.at = Date.now();
+  STORE.v = {mb: n / 1048576, pct: n / STORE_MAX};
+  return STORE.v;
+}
+function renderStore() {
+  var s = phoneStore();
+  $('store-sum').textContent =
+    (s.mb < 0.1 ? 'Under 0.1' : s.mb.toFixed(1)) +
+    ' MB of about 5 MB (' +
+    Math.round(s.pct * 100) +
+    '%)' +
+    (s.pct >= STORE_WARN ? '. Over half full: time to move Momentum to the phone’s larger store.' : '');
+}
 function renderErrors() {
   var list = errorList(),
     wk = list.filter(function (r) {

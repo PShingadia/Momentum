@@ -18,6 +18,7 @@ function renderAll() {
   renderChanges();
   try {
     renderErrors();
+    renderStore();
   } catch (e) {}
   renderCoachSheet();
   renderCoachTab();

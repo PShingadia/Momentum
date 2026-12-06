@@ -90,6 +90,32 @@ test('every tab opens without errors, for each goal', async browser => {
   }
 });
 
+/* ---------- phone storage ---------- */
+test('storage: ⚙ shows how full the phone store is, and Today flags it at half full', async browser => {
+  let {page, ctx, errors, tab} = await openApp(browser);
+  await tab('goals');
+  const sum = await page.textContent('#store-sum');
+  check(/^(Under 0\.1|\d+\.\d) MB of about 5 MB \(\d+%\)$/.test(sum), 'Account & data shows the storage used', sum);
+  await tab('today');
+  check(!(await page.$('[data-action="storage"]')), 'no storage flag while under half full');
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+  // about 2.7 MB of other data: over half full
+  ({page, ctx, errors, tab} = await openApp(browser, {store: {'test-filler': 'x'.repeat(1400000)}}));
+  await tab('today');
+  const flag = await page.textContent('[data-action="storage"]').catch(() => '');
+  check(/Phone storage is [5-9]\d% full/.test(flag), 'over half full: Today says so', flag);
+  await page.click('[data-action="storage"]');
+  await page.waitForTimeout(400);
+  const after = await page.evaluate(() => ({
+    goals: document.getElementById('view-goals').classList.contains('active'),
+    sum: document.getElementById('store-sum').textContent
+  }));
+  check(after.goals && /Over half full/.test(after.sum), 'tapping it opens ⚙ at the storage line', after);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
 /* ---------- food log ---------- */
 test('add food: a new entry shows in its meal and the day total goes up', async browser => {
   const {page, ctx, errors, tab} = await openApp(browser);

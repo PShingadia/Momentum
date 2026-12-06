@@ -31,7 +31,7 @@ units and goal (Lose weight, Maintain, Build muscle & stay lean, Build muscle / 
 | `js/exercise.js` | Exercise log, sets, calories burned. |
 | `js/progress.js` | Progress › Body & weight: weigh-ins and body readings, verdict, charts (personal scales), waist graph, All readings. |
 | `js/insights.js` | Progress › Food Insights: daily averages, Each day vs target, target vs actual, macro split, by meal, by food type, where macros came from. |
-| `js/goals.js` | Goals and suggested targets, away dates and trip foods, account. |
+| `js/goals.js` | Goals and suggested targets, away dates and trip foods, account, and how full the phone's storage is (`phoneStore`; Today flags it at half full). |
 | `js/coach.js` | The AI coach (via the Supabase function `coach`): its summary, check-in, chat, photos, suggested actions, the Coach tab. |
 | `js/voice.js` | Coach replies read aloud and talk mode (the phone's own speech features). |
 | `js/fold.js` | Folds any card to one line and remembers it on the phone (`data-fold-sum` sets the folded line); a card stays open while you edit in it. |

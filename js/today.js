@@ -368,6 +368,13 @@ function renderToday() {
         (ask.length === 1 ? 'it' : 'them') +
         '?</span><b>Check ›</b></button>'
       : '';
+  // the phone's small store over half full: a nudge to move Momentum's copy to the larger one (goals.js)
+  var st = phoneStore();
+  if (st.pct >= STORE_WARN)
+    html +=
+      '<button type="button" class="card did-nudge" data-action="storage"><span>Phone storage is ' +
+      Math.round(st.pct * 100) +
+      '% full. Ask Claude to move Momentum to the larger store.</span><b>See ›</b></button>';
 
   var pct = tg.cal > 0 ? clamp(tot.cal / tg.cal, 0, 1.3) : 0,
     good = pct <= 0.9;
@@ -878,6 +885,10 @@ document.addEventListener('click', function (e) {
   if (act) {
     if (act.dataset.action === 'import') $('import-file').click();
     if (act.dataset.action === 'goals') goToTab('goals');
+    if (act.dataset.action === 'storage') {
+      goToTab('goals');
+      $('store-row').scrollIntoView({block: 'center'});
+    }
     return;
   }
   if (e.target.closest('#copy-report') && state.reportText) {
