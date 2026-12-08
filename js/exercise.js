@@ -2,28 +2,36 @@
    The app's scripts share one global scope; load order is set in index.html (core first, main last). */
 'use strict';
 // ---------- EXERCISE ----------
-/* Past planned sessions not logged (unconfirmedOn in core.js) sit in their own day on this tab with "Did you do
-   it?": Yes logs it with the planned figures, No marks it missed; both can be undone. Today shows a one-line
-   reminder for the last ASK_DAYS days that opens the right week here. Older ones not answered simply don't count. */
+/* Planned sessions not logged (unconfirmedOn in core.js: from 7pm on the day, and after) sit in their own day on
+   this tab with "Did you do it?": Yes logs it with the planned figures, No marks it missed; both can be undone.
+   Today shows a one-line reminder for the last ASK_DAYS days that opens the right week here, and the to-do asks
+   about today's. Older ones not answered simply don't count. */
 var ASK_DAYS = 7;
 function unconfirmedIn(a, b) {
   var out = [],
-    y = addDays(todayStr(), -1);
-  for (var d = a; d <= b && d <= y; d = addDays(d, 1)) out = out.concat(unconfirmedOn(d));
+    t = todayStr();
+  for (var d = a; d <= b && d <= t; d = addDays(d, 1)) out = out.concat(unconfirmedOn(d));
   return out;
 }
-function didRowHtml(s) {
+function didBtnsHtml(s) {
   var id = escapeHtml(s.id);
+  return (
+    '<div class="did-btns"><button type="button" class="btn small" data-did-no="' +
+    id +
+    '">No</button><button type="button" class="btn small primary" data-did-yes="' +
+    id +
+    '">Yes</button></div>'
+  );
+}
+function didRowHtml(s) {
   return (
     '<div class="exrow notlogged did-row"><span class="exic">' +
     getExerciseIcon(s.type) +
     '</span><div class="exmain"><div class="exname">' +
     escapeHtml(s.type) +
-    '</div><div class="exsub">Did you do it?</div></div><div class="did-btns"><button type="button" class="btn small" data-did-no="' +
-    id +
-    '">No</button><button type="button" class="btn small primary" data-did-yes="' +
-    id +
-    '">Yes</button></div></div>'
+    '</div><div class="exsub">Did you do it?</div></div>' +
+    didBtnsHtml(s) +
+    '</div>'
   );
 }
 document.addEventListener('click', function (e) {

@@ -162,8 +162,12 @@ function buildChecklistHtml(p) {
       });
     }
   }
-  var ss = p.sessions;
-  if (!ss.length) {
+  var ss = p.sessions,
+    waiting = unconfirmedOn(today); // from 7pm: today's planned sessions not logged yet
+  waiting.forEach(function (s) {
+    items.push({label: escapeHtml(s.type), done: false, msg: 'Did you do it?', custom: didBtnsHtml(s)});
+  });
+  if (!ss.length && !waiting.length) {
     var planned = planFor(today) || [];
     items.push({
       label: 'Rest day',
@@ -405,8 +409,8 @@ function renderToday() {
     var wd = addDays(ws, i);
     if (state.weighins[wd]) weekWeighins.push(state.weighins[wd]);
   }
-  // past planned sessions not logged: a reminder that opens them on the Exercise tab
-  var ask = unconfirmedIn(addDays(today, -ASK_DAYS), addDays(today, -1)),
+  // planned sessions not logged (from 7pm on the day): a reminder that opens them on the Exercise tab
+  var ask = unconfirmedIn(addDays(today, -ASK_DAYS), today),
     html = ask.length
       ? '<button type="button" class="card did-nudge" data-did-check="' +
         ask[0].date +

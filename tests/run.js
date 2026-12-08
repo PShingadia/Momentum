@@ -37,7 +37,7 @@ async function openApp(browser, opts = {}) {
   const page = await ctx.newPage();
   // a fixed clock, or with liveClock one the test can wind forward (page.clock.runFor) to fire the app's timers
   // opts.today: another day for the clock and the made-up data (default the Friday TODAY)
-  const now = opts.today ? new Date(opts.today + 'T12:00:00Z') : NOW;
+  const now = opts.at ? new Date(opts.at) : opts.today ? new Date(opts.today + 'T12:00:00Z') : NOW;
   if (opts.liveClock) await page.clock.install({time: now});
   else await page.clock.setFixedTime(now);
   // each test has its own new browser context, so the phone's storage starts empty; this fills in the starting
@@ -54,7 +54,10 @@ async function openApp(browser, opts = {}) {
   );
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  const rows = await useFakes(page, {goalType: opts.goal || 'recomp', today: opts.today || TODAY});
+  const rows = await useFakes(page, {
+    goalType: opts.goal || 'recomp',
+    today: opts.today || (opts.at && opts.at.slice(0, 10)) || TODAY
+  });
   await page.goto(APP);
   await page.waitForFunction(() => window.state && state.ready, null, {timeout: 10000});
   await page.waitForTimeout(400);
@@ -380,6 +383,48 @@ test('coach: a long reply opens at its start, not its end', async browser => {
     };
   });
   check(r.scrolled && r.gap >= 0 && r.gap <= 16, 'the newest reply’s first line is at the top of the conversation', r);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('“Did you do it?” comes up from 7pm on the day the session was planned', async browser => {
+  const gym = () => DB.doc('plan/weekly').set({startDate: '2026-10-01', fri: ['Gym']});
+  // midday: still the plan
+  let {page, ctx, errors, run, tab} = await openApp(browser);
+  await run(gym, null, 600);
+  const noon = await page.evaluate(() => ({
+    ask: unconfirmedOn(todayStr()).length,
+    plan: sessionsOn(todayStr()).map(s => s.type + (s.virtual ? '?' : ''))
+  }));
+  check(noon.ask === 0 && noon.plan.join() === 'Gym?', 'at noon it is still planned, not asked', noon);
+  await ctx.close();
+  // 7.30pm: asked, everywhere, and still a training day until answered
+  ({page, ctx, errors, run, tab} = await openApp(browser, {at: '2026-12-04T19:30:00Z'}));
+  await run(gym, null, 600);
+  await tab('today');
+  const eve = await page.evaluate(() => ({
+    ask: unconfirmedOn(todayStr()).map(s => s.type),
+    rest: dayTargetsFor(todayStr()).rest,
+    nudge: ($('today-content').querySelector('.did-nudge') || {}).textContent || '',
+    inNudge: unconfirmedIn(addDays(todayStr(), -ASK_DAYS), todayStr()).some(s => s.date === todayStr())
+  }));
+  check(eve.ask.join() === 'Gym' && eve.rest === false, '7.30pm: asked, and still a training day', eve);
+  check(eve.inNudge && /planned sessions? not logged/.test(eve.nudge), 'Today’s reminder includes it', eve);
+  await tab('exercise');
+  const ex = await page.evaluate(() => !!document.querySelector('.exday.today .did-row'));
+  check(ex, 'the Exercise tab asks in today’s card', ex);
+  await tab('coach');
+  const todo = await page.evaluate(() => {
+    const it = [...document.querySelectorAll('.check-item')].find(x =>
+      /^Gym/.test(x.querySelector('.check-label').textContent)
+    );
+    return it && {msg: it.querySelector('.check-msg').textContent, btns: !!it.querySelector('[data-did-yes]')};
+  });
+  check(todo && todo.msg === 'Did you do it?' && todo.btns, 'the to-do asks, with Yes and No', todo);
+  await page.evaluate(() => document.querySelector('.check-item [data-did-yes]').click());
+  await page.waitForTimeout(600);
+  const logged = await page.evaluate(() => realSessionsOn(todayStr()).map(s => s.type));
+  check(logged.join() === 'Gym', 'Yes logs today’s session', logged);
   check(!errors.length, 'no errors', errors);
   await ctx.close();
 });

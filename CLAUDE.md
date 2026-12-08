@@ -54,7 +54,8 @@ Before committing, go through the change and say in the reply that it was done:
   checks `document.hidden` / `visibilityState` (or carries a `battery:` note saying how it stops); no polling (sync
   happens on opening the app); no endless animations at rest. The "battery" tests check all of this; keep them passing
   and extend them for anything new that repeats, animates or uses the network.
-- Routine: planned sessions are the plan for today and later. Once a day has passed, a planned session counts only
+- Routine: planned sessions are the plan for today and later. From 7pm on the day (`ASK_FROM_HOUR`, `askNow` in
+  core.js; Pravin, 8 Dec), and after, a planned session counts only
   if logged (a logged session of the same name, e.g. from Milestone, takes its place with real figures); unlogged
   ones sit in their day on Exercise with "Did you do it?" (Yes logs it, No marks it missed), and Today shows a
   one-line reminder for the last 7 days (`unconfirmedOn` in core.js, `didRowHtml` in exercise.js). Sessions done
@@ -90,5 +91,5 @@ Before committing, go through the change and say in the reply that it was done:
   `405378d` (v45, before the tests, tips and tidy-up), `2eecb9b` (v46 with the full checks, before the code was
   unpacked), `c2e93a7` (v47, before Food Insights and voice got their own files), `3176c84` (v48, before food.js was split),
   `cda9229` (v49, before the day and week calendar), `7701650` (v50, before the calendar's Today button), `fdd4345` (v51 with fixed tests, before the battery checks), `b8b6e11` (v52, before the calorie fixes),
-  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector), `84e6b9b` (v58, before macros in the meal headers), `c722bfe` (v59, before the week-aware calories item and the flat tab bar), `455bc00` (v60, before the tab bar went back to floating, lower), `771827c` (v61, before unconfirmed days stopped counting as rest days).
+  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector), `84e6b9b` (v58, before macros in the meal headers), `c722bfe` (v59, before the week-aware calories item and the flat tab bar), `455bc00` (v60, before the tab bar went back to floating, lower), `771827c` (v61, before unconfirmed days stopped counting as rest days), `fc8dc8d` (v62, before "Did you do it?" from 7pm on the day).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

@@ -319,18 +319,25 @@ function realSessionsOn(d) {
   });
 }
 /* The day's sessions: what was logged, plus the routine's planned sessions for today and later (the plan).
-   Once a day has passed, a planned session counts only if it was logged: one not logged and not skipped is
+   From 7pm on the day, and after, a planned session counts only if it was logged: one not logged and not skipped is
    "unconfirmed" (unconfirmedOn) and Today asks "Did you do it?" (Yes logs it, No marks it missed). Logging a
    session of the same name, from here or from Milestone, takes the planned one's place with the real figures. */
 function sessionsOn(d) {
   var out = realSessionsOn(d).map(function (x) {
     return Object.assign({}, x, {virtual: false});
   });
-  return d >= todayStr() ? out.concat(plannedOn(d, out)) : out;
+  return d >= todayStr() && !askNow(d) ? out.concat(plannedOn(d, out)) : out;
 }
-/* Past planned sessions not logged and not skipped (missed, or done but not logged). */
+/* "Did you do it?" is asked from ASK_FROM_HOUR on the day itself (Pravin, 8 Dec: answer the same evening), and on
+   every day after. Worked out when a screen is drawn; nothing runs on a timer. */
+var ASK_FROM_HOUR = 19;
+function askNow(d) {
+  var t = todayStr();
+  return d < t || (d === t && new Date().getHours() >= ASK_FROM_HOUR);
+}
+/* Planned sessions not logged and not skipped (missed, or done but not logged) on a day that's being asked about. */
 function unconfirmedOn(d) {
-  return d < todayStr() ? plannedOn(d, realSessionsOn(d)) : [];
+  return askNow(d) ? plannedOn(d, realSessionsOn(d)) : [];
 }
 /* The routine's sessions for a day that nothing logged has taken the place of, and that weren't skipped. */
 function plannedOn(d, logged) {
