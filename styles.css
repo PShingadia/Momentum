@@ -2927,6 +2927,39 @@ nav.tabbar svg {
   color: var(--good);
   border-color: rgba(124, 227, 139, 0.35);
 }
+.cb-meal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* compact pickers: the coach card's Add to, and Move… under a meal's name (16 px text, so iOS doesn't zoom) */
+.cb-meal select,
+.mg-title .meal-move {
+  width: auto;
+  flex: none;
+  height: 36px;
+  border-radius: 10px;
+}
+.mg-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.mg-title .meal-move {
+  width: 96px;
+  height: 30px;
+  padding: 0 26px 0 0;
+  border: 0;
+  background-color: transparent;
+  background-position: right 8px center;
+  color: var(--muted);
+  font-size: 14px;
+}
 .cb-why,
 .cb-items {
   font-size: 12px;

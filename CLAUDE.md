@@ -74,6 +74,9 @@ Before committing, go through the change and say in the reply that it was done:
 - Phone storage: the phone copy lives in localStorage (about 5 MB on an iPhone). ⚙ › Account & data shows how full
   it is (`phoneStore` in goals.js), and Today flags it at 50% (`STORE_WARN`): then move `db.js`'s phone copy to
   IndexedDB, as Xpense Trak does. Pravin asked to be told at 50% so it can be fixed in good time.
+- Coach food cards: "Add to" picks the meal before adding (`addFoodExtrasHtml`, `coachActionAt` in coach.js), and
+  once added, Add again (asks first). On the Food tab, Move… on a meal's header moves all its logged items to another
+  meal with Undo (`moveMealHtml` in food.js); automatic items stay put (Pravin, 8 Dec).
 - Data safety: every delete or overwrite asks first (`confirmDialog`) and can be undone (change history in `db.js`,
   ⚙ › Undo & restore). Keep it that way for anything new.
 
@@ -92,5 +95,5 @@ Before committing, go through the change and say in the reply that it was done:
   `405378d` (v45, before the tests, tips and tidy-up), `2eecb9b` (v46 with the full checks, before the code was
   unpacked), `c2e93a7` (v47, before Food Insights and voice got their own files), `3176c84` (v48, before food.js was split),
   `cda9229` (v49, before the day and week calendar), `7701650` (v50, before the calendar's Today button), `fdd4345` (v51 with fixed tests, before the battery checks), `b8b6e11` (v52, before the calorie fixes),
-  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector), `84e6b9b` (v58, before macros in the meal headers), `c722bfe` (v59, before the week-aware calories item and the flat tab bar), `455bc00` (v60, before the tab bar went back to floating, lower), `771827c` (v61, before unconfirmed days stopped counting as rest days), `fc8dc8d` (v62, before "Did you do it?" from 7pm on the day), `a37c898` (v63, before routine calories by the formula).
+  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector), `84e6b9b` (v58, before macros in the meal headers), `c722bfe` (v59, before the week-aware calories item and the flat tab bar), `455bc00` (v60, before the tab bar went back to floating, lower), `771827c` (v61, before unconfirmed days stopped counting as rest days), `fc8dc8d` (v62, before "Did you do it?" from 7pm on the day), `a37c898` (v63, before routine calories by the formula), `faadf46` (v64, before the meal picker, Add again and Move…).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

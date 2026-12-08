@@ -86,10 +86,12 @@ function renderFood() {
       if (f.auto) autoIds[f.mealId] = f.mealName;
     });
     html +=
-      '<div class="meal-group"><div class="meal-group-head"><h3>' +
+      '<div class="meal-group"><div class="meal-group-head"><div class="mg-title"><h3>' +
       getMealIcon(meal) +
       MEAL_LABELS[meal] +
-      '</h3><span class="totals"><b>' +
+      '</h3>' +
+      moveMealHtml(meal, items) +
+      '</div><span class="totals"><b>' +
       sum('calories') +
       ' kcal</b><small>' +
       [sum('protein') + 'g P', sum('carbs') + 'g C', sum('fat') + 'g F'].join(' · ') +
@@ -406,6 +408,57 @@ $('food-meal').addEventListener('change', foodDetailsUi);
 $('food-clear').addEventListener('click', function () {
   clearFoodForm();
   $('food-desc').focus();
+});
+/* Move… on a meal's header: puts all of the meal's logged items in another meal at once, with Undo. Automatic items
+   (from a saved meal's schedule) stay where their schedule puts them; skip them instead. */
+function moveMealHtml(meal, items) {
+  if (
+    !items.some(function (f) {
+      return !f.auto;
+    })
+  )
+    return '';
+  return (
+    '<select class="meal-move" data-move-meal="' +
+    meal +
+    '" aria-label="Move this meal’s food to another meal"><option value="">Move…</option>' +
+    MEALS.filter(function (m) {
+      return m !== meal;
+    })
+      .map(function (m) {
+        return '<option value="' + m + '">To ' + MEAL_LABELS[m].toLowerCase() + '</option>';
+      })
+      .join('') +
+    '</select>'
+  );
+}
+document.addEventListener('change', function (e) {
+  var sel = e.target.closest('[data-move-meal]');
+  if (!sel || !sel.value) return;
+  var from = sel.dataset.moveMeal,
+    to = sel.value,
+    all = foodOn(state.foodDate).filter(function (f) {
+      return f.meal === from;
+    }),
+    mine = all.filter(function (f) {
+      return !f.auto;
+    });
+  mine.forEach(function (f) {
+    DB.collection('food').doc(f.id).update({meal: to});
+  });
+  showToast(
+    'Moved ' +
+      mine.length +
+      ' to ' +
+      MEAL_LABELS[to].toLowerCase() +
+      '.' +
+      (all.length > mine.length ? ' Automatic items stay: skip them instead.' : ''),
+    function () {
+      mine.forEach(function (f) {
+        DB.collection('food').doc(f.id).update({meal: from});
+      });
+    }
+  );
 });
 function startEditFood(id) {
   var f = foodOn(state.foodDate).filter(function (x) {

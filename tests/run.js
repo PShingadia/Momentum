@@ -345,7 +345,7 @@ test('a planned session waiting for “Did you do it?” is not a rest day (targ
     if (b) b.click();
   });
   await page.waitForTimeout(500);
-  const cf = await page.$('.cfm [data-cf="1"]');
+  const cf = await page.$('.confirm-ov [data-cf="1"]');
   if (cf) await cf.click();
   await page.waitForTimeout(500);
   const after = await page.evaluate(() => dayTargetsFor('2026-12-03').rest);
@@ -449,6 +449,92 @@ test('routine sessions: calories always by the current formula, not a figure sav
   }));
   check(r.shown === r.formula && r.shown < 300, 'a hard 20-minute run uses the formula (not the saved 320)', r);
   check(r.next[0] === r.formula && r.coach === r.formula, 'the same figure on the plan and for the coach', r);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('coach foods: pick the meal before adding, and Add again after deleting', async browser => {
+  const {page, ctx, errors, run} = await openApp(browser);
+  await run(
+    () =>
+      DB.doc('coach/chat').set({
+        messages: [
+          {role: 'user', text: 'Roast for lunch'},
+          {
+            role: 'assistant',
+            text: 'Here it is.',
+            actions: [
+              {
+                type: 'add_food',
+                date: todayStr(),
+                items: [
+                  {meal: 'dinner', description: 'Roast beef', calories: 220, protein: 30, carbs: 0, fat: 10},
+                  {meal: 'dinner', description: 'Roast potatoes', calories: 240, protein: 4, carbs: 36, fat: 9}
+                ]
+              }
+            ]
+          }
+        ]
+      }),
+    null,
+    500
+  );
+  await page.evaluate(() => openCoach());
+  await page.waitForTimeout(300);
+  const pre = await page.evaluate(() => document.querySelector('[data-coach-meal="m1|0"]').value);
+  check(pre === 'dinner', 'the card shows the coach’s meal', pre);
+  await page.selectOption('[data-coach-meal="m1|0"]', 'lunch');
+  await page.click('[data-coach-act="m1|0"]');
+  await page.waitForTimeout(600);
+  const meals = () => page.evaluate(() => state.food.filter(f => /^Roast/.test(f.description)).map(f => f.meal));
+  let m = await meals();
+  check(m.length === 2 && m.every(x => x === 'lunch'), 'added to lunch, as picked', m);
+  const again = await page.$('[data-coach-again="m1|0"]');
+  check(!!again, 'once added, the card offers Add again', !!again);
+  await again.click();
+  await page.waitForTimeout(200);
+  await page.click('.confirm-ov [data-cf="1"]');
+  await page.waitForTimeout(600);
+  m = await meals();
+  check(m.length === 4, 'Add again asks first, then adds them again', m);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('food: Move… puts a whole meal in another meal, with Undo', async browser => {
+  const {page, ctx, errors, run, tab} = await openApp(browser);
+  await run(
+    () => {
+      ['Beef', 'Potatoes'].forEach(d =>
+        DB.collection('food').add({
+          date: todayStr(),
+          meal: 'dinner',
+          description: d,
+          calories: 200,
+          protein: 10,
+          carbs: 10,
+          fat: 5
+        })
+      );
+    },
+    null,
+    500
+  );
+  await tab('food');
+  await page.selectOption('[data-move-meal="dinner"]', 'lunch');
+  await page.waitForTimeout(500);
+  const where = () =>
+    page.evaluate(() => state.food.filter(f => /^(Beef|Potatoes)$/.test(f.description)).map(f => f.meal));
+  let m = await where();
+  check(m.length === 2 && m.every(x => x === 'lunch'), 'both moved to lunch', m);
+  await page.click('#toast-undo');
+  await page.waitForTimeout(500);
+  m = await where();
+  check(
+    m.every(x => x === 'dinner'),
+    'Undo puts them back',
+    m
+  );
   check(!errors.length, 'no errors', errors);
   await ctx.close();
 });

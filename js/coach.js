@@ -328,14 +328,55 @@ function actionLabel(a) {
   }
   return 'Apply';
 }
+/* An add-food card: which meal the foods go to (the coach's choice, changeable before adding), shown above its
+   button; and once added, Add again (asks first), for when he deleted them to put them somewhere else.
+   key = "ref|index". */
+function addFoodMealHtml(a, key) {
+  var first = a.items[0] && a.items[0].meal,
+    same = a.items.every(function (it) {
+      return it.meal === first;
+    })
+      ? first
+      : '';
+  return (
+    '<label class="cb-meal">Add to <select data-coach-meal="' +
+    key +
+    '">' +
+    (same ? '' : '<option value="">As suggested</option>') +
+    MEALS.map(function (m) {
+      return '<option value="' + m + '"' + (m === same ? ' selected' : '') + '>' + MEAL_LABELS[m] + '</option>';
+    }).join('') +
+    '</select></label>'
+  );
+}
+function addFoodAgainHtml(key) {
+  return '<button type="button" class="btn small" data-coach-again="' + key + '">Add again</button>';
+}
+/* A coach action by its card key ("c" for the check-in, "m<n>" for a chat message), with an add-food card's meal
+   choice applied to every item. */
+function coachActionAt(ref, idx) {
+  var a =
+    ref === 'c'
+      ? (coachDoc('checkin') || {actions: []}).actions[idx]
+      : ((chatMessages()[+ref.slice(1)] || {}).actions || [])[idx];
+  var pick = document.querySelector('[data-coach-meal="' + ref + '|' + idx + '"]');
+  if (!a || a.type !== 'add_food' || !pick || !pick.value) return a;
+  return Object.assign({}, a, {
+    items: a.items.map(function (it) {
+      return Object.assign({}, it, {meal: pick.value});
+    })
+  });
+}
 function actionsHtml(actions, applied, ref) {
   if (!actions || !actions.length) return '';
   return (
     '<div class="cb-actions">' +
     actions
       .map(function (a, i) {
-        var done = applied && applied[i];
+        var done = applied && applied[i],
+          food = a.type === 'add_food';
         return (
+          (food ? addFoodMealHtml(a, ref + '|' + i) : '') +
           '<button type="button" class="btn small' +
           (done ? ' done' : ' primary') +
           '" data-coach-act="' +
@@ -348,7 +389,8 @@ function actionsHtml(actions, applied, ref) {
           (done ? '✓ ' : '') +
           escapeHtml(actionLabel(a)) +
           '</button>' +
-          (a.type === 'add_food' && !done
+          (food && done ? addFoodAgainHtml(ref + '|' + i) : '') +
+          (food && !done
             ? '<div class="cb-items">' +
               a.items
                 .map(function (it) {
@@ -1055,16 +1097,23 @@ document.addEventListener('click', function (e) {
     }, 80);
     return;
   }
+  var again = e.target.closest('[data-coach-again]');
+  if (again) {
+    var ap2 = again.dataset.coachAgain.split('|'),
+      a2 = coachActionAt(ap2[0], +ap2[1]);
+    if (a2)
+      confirmDialog('Add these foods again? They were added once already.', 'Add again').then(function (ok) {
+        if (ok) applyCoachAction(a2);
+      });
+    return;
+  }
   var b = e.target.closest('[data-coach-act]');
   if (!b || b.disabled) return;
   var parts = b.dataset.coachAct.split('|'),
     ref = parts[0],
     idx = +parts[1];
   // changing targets or the weekly routine asks first; everything else can be undone from its pop-up
-  var act =
-    ref === 'c'
-      ? (coachDoc('checkin') || {actions: []}).actions[idx]
-      : ((chatMessages()[+ref.slice(1)] || {}).actions || [])[idx];
+  var act = coachActionAt(ref, idx);
   if (act && (act.type === 'set_targets' || act.type === 'set_routine_day') && !b.dataset.sure) {
     confirmDialog(actionLabel(act) + '?', 'Change').then(function (ok) {
       if (ok) {
@@ -1077,7 +1126,7 @@ document.addEventListener('click', function (e) {
   if (ref === 'c') {
     var ci = coachDoc('checkin');
     if (!ci || !ci.actions[idx]) return;
-    if (applyCoachAction(ci.actions[idx])) {
+    if (applyCoachAction(act)) {
       var ap = (ci.applied || []).slice();
       ap[idx] = true;
       DB.doc('coach/checkin').update({applied: ap});
@@ -1088,7 +1137,7 @@ document.addEventListener('click', function (e) {
     msgs = chatMessages().slice(),
     m = msgs[mi];
   if (!m || !m.actions || !m.actions[idx]) return;
-  if (applyCoachAction(m.actions[idx])) {
+  if (applyCoachAction(act)) {
     m = Object.assign({}, m);
     m.applied = (m.applied || []).slice();
     m.applied[idx] = true;
