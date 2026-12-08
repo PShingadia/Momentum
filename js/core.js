@@ -452,6 +452,9 @@ function autoMeals() {
     })
     .filter(isAutoMeal);
 }
+/* The day's food: what was logged, plus the automatic meals that run that day. An automatic item is left out when the
+   same food is already logged in the same meal (logged by hand or by the coach), so it isn't counted twice; the same
+   food in another meal is a second one (a banana before the gym and another as a snack). */
 function foodOn(d) {
   var real = state.food.filter(function (f) {
     return f.date === d && !state.pendingDeletes[f.id];
@@ -467,7 +470,7 @@ function foodOn(d) {
       if (isSkipped('item', d, m.id + '.' + idx)) return;
       if (
         real.some(function (r) {
-          return baseName(r.description) === baseName(it.description);
+          return r.meal === meal && baseName(r.description) === baseName(it.description);
         })
       )
         return;

@@ -501,6 +501,29 @@ test('coach foods: pick the meal before adding, and Add again after deleting', a
   await ctx.close();
 });
 
+test('food: an automatic item stays when the same food is logged in another meal', async browser => {
+  const {page, ctx, errors, run} = await openApp(browser);
+  const autoEggs = () =>
+    page.evaluate(() => foodOn(todayStr()).filter(f => f.auto && /^Egg whites/.test(f.description)).length);
+  check((await autoEggs()) === 1, 'the automatic pre-workout item is there', await autoEggs());
+  const add = meal =>
+    run(
+      m => DB.collection('food').add({date: todayStr(), meal: m, description: 'Egg whites (12)', calories: 192}),
+      meal,
+      400
+    );
+  await add('snack');
+  check(
+    (await autoEggs()) === 1,
+    'the same food as a snack is a second one: the automatic one stays',
+    await autoEggs()
+  );
+  await add('preworkout');
+  check((await autoEggs()) === 0, 'logged in its own meal: the automatic one steps aside', await autoEggs());
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
 test('food: Move… puts a whole meal in another meal, with Undo', async browser => {
   const {page, ctx, errors, run, tab} = await openApp(browser);
   await run(
