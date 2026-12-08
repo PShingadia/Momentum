@@ -3,7 +3,7 @@
    The app's scripts share one global scope; load order is set in index.html (core first, main last). */
 'use strict';
 // ---------- AI COACH (Claude, via the Supabase "coach" function) ----------
-var COACH = {busy: false, usage: null, error: null, overlay: null};
+var COACH = {busy: false, usage: null, error: null, overlay: null, shown: 0}; // shown: messages drawn last time (renderCoachSheet)
 /* One session as the coach reads it: name, minutes, active calories, miles, and where it came from, so it can
    tell a real walk from Milestone (which takes the planned one's place) from a plan, and never logs one twice. */
 function sessionForCoach(s) {
@@ -29,7 +29,7 @@ function sessionForCoach(s) {
   );
 }
 var COACH_SESSION_RULES =
-  'How sessions count: a planned session is the plan for today and later. A logged session with the same name takes its place (Milestone logs walks and rides this way, with the real miles and calories). Once a day has passed, an unlogged planned session does not count. Before proposing log_session, check that day’s sessions: never log one that is already there, and never log a walk or ride on a day Milestone already logged one unless he says it was a second, separate one. Calories are active calories; each day’s target already includes the exercise share set in his goals.';
+  'How sessions count: a planned session is the plan for today and later. A logged session with the same name takes its place (Milestone logs walks and rides this way, with the real miles and calories). Once a day has passed, an unlogged planned session does not count yet: it is listed in that day’s planned_not_confirmed, waiting for him to answer “Did you do it?”. Such a day is NOT a rest day: say the session was planned but isn’t confirmed, and ask whether he did it. Before proposing log_session, check that day’s sessions: never log one that is already there, and never log a walk or ride on a day Milestone already logged one unless he says it was a second, separate one. Calories are active calories; each day’s target already includes the exercise share set in his goals.';
 /* The week's calories for the coach: the same figures as This week so far (calBalance in core.js). */
 function coachWeek(t) {
   var b = calBalance(startOfWeek(t), addDays(startOfWeek(t), 6), t);
@@ -81,7 +81,10 @@ function coachSummary() {
       target: {kcal: r1(tg.cal), protein: r1(tg.p), carbs: r1(tg.c), fat: r1(tg.f)},
       rest_day: !!tg.rest,
       away: isAway(d),
-      sessions: ss.map(sessionForCoach)
+      sessions: ss.map(sessionForCoach),
+      planned_not_confirmed: unconfirmedOn(d).map(function (x) {
+        return x.type;
+      })
     });
   }
   var foods = [];
@@ -782,7 +785,10 @@ function openCoach() {
 function renderCoachSheet(focus) {
   if (!COACH.overlay || COACH.overlay.hidden) return;
   var msgs = chatMessages(),
-    keep = $('coach-input') ? $('coach-input').value : '';
+    keep = $('coach-input') ? $('coach-input').value : '',
+    oldList = $('coach-list'),
+    oldTop = oldList ? oldList.scrollTop : 0,
+    shown = msgs.length + (COACH.busy ? 1 : 0);
   COACH.overlay.innerHTML =
     '<div class="sheet coach-sheet" role="dialog" aria-modal="true" aria-label="Your coach"><div class="sheet-head"><h2>Your coach</h2><button type="button" class="sheet-close" data-close aria-label="Close">×</button></div>' +
     '<div class="cb-list" id="coach-list">' +
@@ -829,8 +835,21 @@ function renderCoachSheet(focus) {
     coachUsageText() +
     ' · Replies can be wrong; not medical advice.</p></div>';
   if ($('coach-input')) $('coach-input').value = keep;
+  /* Where the conversation opens: on opening, or when a message arrives, at the start of the newest reply (a long
+     reply is read from its top, not cut off), or at the bottom while waiting or after his own message; otherwise
+     (a redraw, say after tapping an action) it stays where he was reading. */
   var list = $('coach-list');
-  if (list) list.scrollTop = list.scrollHeight;
+  if (list) {
+    if (!focus && shown === COACH.shown) list.scrollTop = oldTop;
+    else {
+      var all = list.querySelectorAll('.cb-msg'),
+        last = all[all.length - 1];
+      list.scrollTop = list.scrollHeight;
+      if (last && last.classList.contains('assistant') && !COACH.busy)
+        list.scrollTop += last.getBoundingClientRect().top - list.getBoundingClientRect().top - 8;
+    }
+  }
+  COACH.shown = shown;
   if (focus && $('coach-input') && !('ontouchstart' in window)) $('coach-input').focus();
 }
 function sendToCoach(mode, text, image) {

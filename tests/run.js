@@ -318,6 +318,72 @@ test('tab bar: floats low, just above the bottom edge', async browser => {
   await ctx.close();
 });
 
+test('a planned session waiting for “Did you do it?” is not a rest day (targets and coach)', async browser => {
+  const {page, ctx, errors, run, tab} = await openApp(browser);
+  // routine: Chest on Thursdays; Thursday 3 Dec has passed with nothing logged
+  await run(() => DB.doc('plan/weekly').set({startDate: '2026-10-01', thu: ['Chest & Shoulders']}), null, 600);
+  const before = await page.evaluate(() => {
+    const day = coachSummary().last_28_days.find(x => x.date === '2026-12-03');
+    return {
+      rest: dayTargetsFor('2026-12-03').rest,
+      coach: day && {rest: day.rest_day, waiting: day.planned_not_confirmed}
+    };
+  });
+  check(before.rest === false, 'unconfirmed: the day keeps its training target', before);
+  check(
+    before.coach && before.coach.rest === false && before.coach.waiting[0] === 'Chest & Shoulders',
+    'the coach is told it’s planned, not confirmed',
+    before.coach
+  );
+  // No: missed, so now it is a rest day
+  await tab('exercise');
+  await page.evaluate(() => {
+    const b = document.querySelector('[data-did-no]');
+    if (b) b.click();
+  });
+  await page.waitForTimeout(500);
+  const cf = await page.$('.cfm [data-cf="1"]');
+  if (cf) await cf.click();
+  await page.waitForTimeout(500);
+  const after = await page.evaluate(() => dayTargetsFor('2026-12-03').rest);
+  check(after === true, 'answered No: a rest day', after);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('coach: a long reply opens at its start, not its end', async browser => {
+  const {page, ctx, errors, run} = await openApp(browser);
+  await run(
+    () => {
+      const long = Array.from({length: 40}, (_, i) => 'Line ' + (i + 1) + ' of a long reply about your week.').join(
+        '\n'
+      );
+      DB.doc('coach/chat').set({
+        messages: [
+          {role: 'user', text: 'How am I doing?'},
+          {role: 'assistant', text: long}
+        ]
+      });
+    },
+    null,
+    500
+  );
+  await page.evaluate(() => openCoach());
+  await page.waitForTimeout(400);
+  const r = await page.evaluate(() => {
+    const list = $('coach-list'),
+      all = list.querySelectorAll('.cb-msg'),
+      last = all[all.length - 1];
+    return {
+      gap: Math.round(last.getBoundingClientRect().top - list.getBoundingClientRect().top),
+      scrolled: list.scrollTop > 0
+    };
+  });
+  check(r.scrolled && r.gap >= 0 && r.gap <= 16, 'the newest reply’s first line is at the top of the conversation', r);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
 /* ---------- phone storage ---------- */
 test('storage: ⚙ shows how full the phone store is, and Today flags it at half full', async browser => {
   let {page, ctx, errors, tab} = await openApp(browser);
@@ -1073,7 +1139,11 @@ test('routine: a past planned session counts only if logged or confirmed; today�
     count: $('hero-stats').textContent
   }));
   check(t.today.join() === 'Walk?', 'today’s planned walk still counts as the plan', t.today);
-  check(t.wed === 0 && t.wedTarget.rest, 'Wednesday’s walk, not logged: not counted, so a rest day', t.wedTarget);
+  check(
+    t.wed === 0 && !t.wedTarget.rest,
+    'Wednesday’s walk, not logged: not counted, but not a rest day until answered',
+    t.wedTarget
+  );
   check(
     t.ask.join() === 'Walk 2026-11-27,Gym 2026-11-30,Walk 2026-12-02',
     'Today asks about the last 7 days’ unlogged sessions',

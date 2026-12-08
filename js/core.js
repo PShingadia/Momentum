@@ -494,7 +494,9 @@ function heroTitle() {
 function dayTargetsFor(d) {
   var g = state.goals || {},
     ss = sessionsOn(d);
-  var rest = !!state.plan && ss.length === 0;
+  // a rest day has nothing done and nothing planned waiting to be confirmed ("Did you do it?"): an unconfirmed
+  // session keeps the training target until it's answered (No makes it a rest day)
+  var rest = !!state.plan && ss.length === 0 && unconfirmedOn(d).length === 0;
   var burned = ss.reduce(function (s, x) {
     return s + num(x.caloriesBurned);
   }, 0);
