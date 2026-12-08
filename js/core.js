@@ -293,22 +293,27 @@ function planFor(d) {
 }
 /* A planned session with no details set: a usual length and effort, and its active calories worked out from the
    user's own weight (estimateBurn in exercise.js), so nothing here is fixed to one person. */
+/* A routine session's minutes and effort when none were set: runs 30 min, rides 90, walks 90 (light), else the
+   usual session length. */
 function defaultDetails(type) {
   var t = (type || '').toLowerCase();
-  var d = /run/.test(t)
+  return /run/.test(t)
     ? {durationMin: 30, intensity: 'moderate'}
     : /cycl|bike|ride/.test(t)
       ? {durationMin: 90, intensity: 'moderate'}
       : /walk|hike/.test(t)
         ? {durationMin: 90, intensity: 'light'}
         : {durationMin: DEFAULT_SESSION_MIN, intensity: 'moderate'};
-  var b = typeof estimateBurn === 'function' ? estimateBurn(type, d.durationMin, d.intensity) : null;
+}
+/* A routine session's details: its saved minutes and effort, with calories always worked out now by the current
+   formula (active calories at today's weight, estimateBurn in exercise.js), never a figure saved with the routine,
+   which could be from an older formula or weight (Pravin's 20-minute run showed 320 kcal, the formula gives 250). */
+function planDetails(type) {
+  var saved = state.plan && state.plan.details && state.plan.details[type],
+    d = Object.assign({}, saved || defaultDetails(type)),
+    b = typeof estimateBurn === 'function' ? estimateBurn(type, num(d.durationMin), d.intensity || 'moderate') : null;
   d.caloriesBurned = b ? b.kcal : 0;
   return d;
-}
-function planDetails(type) {
-  var det = (state.plan && state.plan.details) || {};
-  return det[type] || defaultDetails(type);
 }
 function sameType(a, b) {
   return (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();

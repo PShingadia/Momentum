@@ -170,7 +170,10 @@ function coachSummary() {
     rules:
       'Rest days: target 200 kcal (50 g carbs) lower. Training week runs Saturday to Friday. Judge calories on the week so far (week_so_far), not one day: a day over then a day under is on track.',
     routine: routine,
-    routine_details: plan.details || {},
+    routine_details: Object.keys(plan.details || {}).reduce(function (o, k) {
+      o[k] = planDetails(k); // calories by the current formula, as the app shows them
+      return o;
+    }, {}),
     next_7_days: next7,
     last_28_days: days,
     foods_last7: foods,

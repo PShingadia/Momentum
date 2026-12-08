@@ -429,6 +429,30 @@ test('“Did you do it?” comes up from 7pm on the day the session was planned'
   await ctx.close();
 });
 
+test('routine sessions: calories always by the current formula, not a figure saved with the routine', async browser => {
+  const {page, ctx, errors, run} = await openApp(browser);
+  await run(
+    () =>
+      DB.doc('plan/weekly').set({
+        startDate: '2026-10-01',
+        sat: ['Run'],
+        details: {Run: {durationMin: 20, intensity: 'intense', caloriesBurned: 320}}
+      }),
+    null,
+    600
+  );
+  const r = await page.evaluate(() => ({
+    shown: planDetails('Run').caloriesBurned,
+    formula: estimateBurn('Run', 20, 'intense').kcal,
+    next: sessionsOn('2026-12-05').map(s => s.caloriesBurned),
+    coach: coachSummary().routine_details.Run.caloriesBurned
+  }));
+  check(r.shown === r.formula && r.shown < 300, 'a hard 20-minute run uses the formula (not the saved 320)', r);
+  check(r.next[0] === r.formula && r.coach === r.formula, 'the same figure on the plan and for the coach', r);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
 /* ---------- phone storage ---------- */
 test('storage: ⚙ shows how full the phone store is, and Today flags it at half full', async browser => {
   let {page, ctx, errors, tab} = await openApp(browser);
