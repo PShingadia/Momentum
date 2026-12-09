@@ -865,7 +865,34 @@ function renderProgress() {
       : '') +
     '</div></div>';
 }
-$('pw-date').value = todayStr();
+/* The weigh-in's day: ‹ and › step a day (not past today), and tapping the day opens the calendar, with a dot on
+   days that have a weigh-in. Choosing a day fills the form with what was saved for it. */
+function setWeighDay(d) {
+  var t = todayStr();
+  d = d > t ? t : d;
+  $('pw-date').value = d;
+  $('pw-day-label').textContent = friendlyDate(d);
+  $('pw-next').disabled = d >= t;
+  prefillWeighin();
+}
+$('pw-prev').addEventListener('click', function () {
+  setWeighDay(addDays($('pw-date').value, -1));
+});
+$('pw-next').addEventListener('click', function () {
+  setWeighDay(addDays($('pw-date').value, 1));
+});
+$('pw-day-label').addEventListener('click', function () {
+  calToggle({
+    label: this,
+    sel: $('pw-date').value,
+    mark: function (d) {
+      return state.weighins[d] ? 'on' : '';
+    },
+    legend: '<div class="cal-key"><span><i class="cal-dot on"></i>Weighed in</span></div>',
+    pick: setWeighDay
+  });
+});
+setWeighDay(todayStr());
 function prefillWeighin() {
   var d = $('pw-date').value || todayStr(),
     w = state.weighins[d] || {};
@@ -884,7 +911,6 @@ function prefillWeighin() {
   if ($('pw-waist-label')) $('pw-waist-label').textContent = 'Waist (' + zUnit() + ')';
   $('pw-note').value = w.note || '';
 }
-$('pw-date').addEventListener('change', prefillWeighin);
 $('pw-form').addEventListener('submit', function (e) {
   e.preventDefault();
   var d = $('pw-date').value || todayStr(),

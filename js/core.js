@@ -744,8 +744,7 @@ document.addEventListener('click', function (e) {
   }
   var r = e.target.closest('tr[data-rl]');
   if (r) {
-    $('pw-date').value = r.dataset.rl;
-    prefillWeighin();
+    setWeighDay(r.dataset.rl);
     $('pw-form').scrollIntoView({behavior: 'smooth', block: 'start'});
     return;
   }
@@ -1146,8 +1145,7 @@ function goToTab(name) {
     renderExercise();
   }
   if (name === 'progress') {
-    $('pw-date').value = todayStr();
-    prefillWeighin();
+    setWeighDay(todayStr());
     renderProgress();
   }
   if (name === 'insights') renderInsights();

@@ -501,6 +501,45 @@ test('coach foods: pick the meal before adding, and Add again after deleting', a
   await ctx.close();
 });
 
+test('weigh-in: ‹ › and the calendar choose the day, and fill the form with what was saved', async browser => {
+  const {page, ctx, errors, run, tab} = await openApp(browser);
+  await run(
+    () =>
+      DB.collection('weighins')
+        .doc(addDays(todayStr(), -2))
+        .set({date: addDays(todayStr(), -2), weightKg: 70.4}),
+    null,
+    400
+  );
+  await tab('progress');
+  const at = () =>
+    page.evaluate(() => ({
+      d: $('pw-date').value,
+      label: $('pw-day-label').textContent,
+      w: $('pw-weight').value,
+      next: $('pw-next').disabled
+    }));
+  let s = await at();
+  check(s.label === 'Today' && s.next, 'opens on today, and › can’t go past it', s);
+  await page.click('#pw-prev');
+  await page.click('#pw-prev');
+  s = await at();
+  check(s.w === '70.4' && !s.next, 'two days back shows that day’s weight', s);
+  await page.click('#pw-day-label');
+  const pop = await page.evaluate(() => {
+    const p = $('cal-pop').getBoundingClientRect(),
+      l = $('pw-day-label').getBoundingClientRect();
+    return {below: p.top >= l.bottom, dots: document.querySelectorAll('#cal-pop .cal-dot.on').length};
+  });
+  check(pop.below && pop.dots >= 1, 'the calendar opens under the day, with a dot on weigh-in days', pop);
+  await page.click('#cal-pop [data-cal-day="' + (await page.evaluate(() => todayStr())) + '"]');
+  s = await at();
+  const shut = await page.evaluate(() => !$('cal-pop'));
+  check(s.label === 'Today' && shut, 'picking a day in the calendar goes to it', s);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
 test('food: an automatic item stays when the same food is logged in another meal', async browser => {
   const {page, ctx, errors, run} = await openApp(browser);
   const autoEggs = () =>

@@ -146,10 +146,13 @@
     <div class="card">
       <h2>Weigh in</h2>
       <form id="pw-form">
-        <div class="row2 field">
-          <div><label for="pw-date">Date</label><input type="date" id="pw-date" required></div>
-          <div><label for="pw-weight" id="pw-weight-label">Weight (kg)</label><input type="number" id="pw-weight" step="0.1" min="0" inputmode="decimal" required></div>
+        <div class="daynav">
+          <button type="button" id="pw-prev" aria-label="Previous day">&#8249;</button>
+          <button type="button" class="label cal-open" id="pw-day-label" aria-expanded="false" aria-label="Choose a day">Today</button>
+          <button type="button" id="pw-next" aria-label="Next day">&#8250;</button>
         </div>
+        <input type="hidden" id="pw-date">
+        <div class="field"><label for="pw-weight" id="pw-weight-label">Weight (kg)</label><input type="number" id="pw-weight" step="0.1" min="0" inputmode="decimal" required></div>
         <p class="pw-sub">Body composition &amp; heart rate <span>(optional: fill in what your scale shows)</span></p>
         <div class="pw-grid">
           <label>Body fat %<input type="number" id="pw-bodyfat" step="0.1" min="0" inputmode="decimal"></label>

@@ -945,7 +945,6 @@ details.more summary {
 }
 .cal-pop {
   position: absolute;
-  top: 70px;
   left: 10px;
   right: 10px;
   background: var(--surface-2);
@@ -4081,4 +4080,8 @@ nav.tabbar svg {
 .warn-note {
   color: var(--warn);
   margin: 0 0 10px;
+}
+.daynav button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }

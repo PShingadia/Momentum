@@ -42,7 +42,7 @@ function calExMark(d) {
   return d <= todayStr() && sessionsOn(d).length ? 'dot' : '';
 }
 
-/* Opens (or, when already open from this label, closes) the calendar under a day or week label.
+/* Opens (or, when already open from this label, closes) the calendar just under a day or week label.
    o: {label: the label button, sel: the chosen day, week: true to mark whole weeks, mark: fn(day) -> class,
    legend: html under the dates, pick: fn(day)}. A Today (or This week) button shows when away from today. */
 function calToggle(o) {
@@ -58,7 +58,9 @@ function calToggle(o) {
   var pop = document.createElement('div');
   pop.className = 'cal-pop';
   pop.id = 'cal-pop';
-  o.label.closest('.card').appendChild(pop);
+  var card = o.label.closest('.card');
+  card.appendChild(pop);
+  pop.style.top = o.label.getBoundingClientRect().bottom - card.getBoundingClientRect().top + 8 + 'px';
   o.label.setAttribute('aria-expanded', 'true');
   calDraw();
 }
