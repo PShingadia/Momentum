@@ -163,7 +163,7 @@ function buildChecklistHtml(p) {
     }
   }
   var ss = p.sessions,
-    waiting = unconfirmedOn(today); // from 7pm: today's planned sessions not logged yet
+    waiting = unconfirmedOn(today); // from midday: today's planned sessions not logged yet
   waiting.forEach(function (s) {
     items.push({label: escapeHtml(s.type), done: false, msg: 'Did you do it?', custom: didBtnsHtml(s)});
   });
@@ -409,7 +409,7 @@ function renderToday() {
     var wd = addDays(ws, i);
     if (state.weighins[wd]) weekWeighins.push(state.weighins[wd]);
   }
-  // planned sessions not logged (from 7pm on the day): a reminder that opens them on the Exercise tab
+  // planned sessions not logged (from midday on the day): a reminder that opens them on the Exercise tab
   var ask = unconfirmedIn(addDays(today, -ASK_DAYS), today),
     html = ask.length
       ? '<button type="button" class="card did-nudge" data-did-check="' +

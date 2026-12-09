@@ -12,8 +12,8 @@ const {chromium} = require('playwright');
 const {useFakes} = require('./fakes');
 
 const APP = 'file://' + path.resolve(__dirname, '..', 'index.html');
-const TODAY = '2026-12-04'; // a Friday; the clock is fixed at midday so dates never drift
-const NOW = new Date(TODAY + 'T12:00:00Z');
+const TODAY = '2026-12-04'; // a Friday; the clock is fixed at 11am (late morning, so dates never drift and today's plan is still the plan)
+const NOW = new Date(TODAY + 'T11:00:00Z');
 const GOALS = ['lose', 'maintain', 'recomp', 'gain', 'fitness'];
 const ONLY = process.argv.slice(2).filter(a => !a.startsWith('--'));
 
@@ -37,7 +37,7 @@ async function openApp(browser, opts = {}) {
   const page = await ctx.newPage();
   // a fixed clock, or with liveClock one the test can wind forward (page.clock.runFor) to fire the app's timers
   // opts.today: another day for the clock and the made-up data (default the Friday TODAY)
-  const now = opts.at ? new Date(opts.at) : opts.today ? new Date(opts.today + 'T12:00:00Z') : NOW;
+  const now = opts.at ? new Date(opts.at) : opts.today ? new Date(opts.today + 'T11:00:00Z') : NOW;
   if (opts.liveClock) await page.clock.install({time: now});
   else await page.clock.setFixedTime(now);
   // each test has its own new browser context, so the phone's storage starts empty; this fills in the starting
@@ -387,19 +387,19 @@ test('coach: a long reply opens at its start, not its end', async browser => {
   await ctx.close();
 });
 
-test('“Did you do it?” comes up from 7pm on the day the session was planned', async browser => {
+test('“Did you do it?” comes up from midday on the day the session was planned', async browser => {
   const gym = () => DB.doc('plan/weekly').set({startDate: '2026-10-01', fri: ['Gym']});
-  // midday: still the plan
-  let {page, ctx, errors, run, tab} = await openApp(browser);
+  // morning: still the plan
+  let {page, ctx, errors, run, tab} = await openApp(browser, {at: '2026-12-04T11:30:00Z'});
   await run(gym, null, 600);
   const noon = await page.evaluate(() => ({
     ask: unconfirmedOn(todayStr()).length,
     plan: sessionsOn(todayStr()).map(s => s.type + (s.virtual ? '?' : ''))
   }));
-  check(noon.ask === 0 && noon.plan.join() === 'Gym?', 'at noon it is still planned, not asked', noon);
+  check(noon.ask === 0 && noon.plan.join() === 'Gym?', 'at 11.30am it is still planned, not asked', noon);
   await ctx.close();
-  // 7.30pm: asked, everywhere, and still a training day until answered
-  ({page, ctx, errors, run, tab} = await openApp(browser, {at: '2026-12-04T19:30:00Z'}));
+  // 12.30pm: asked, everywhere, and still a training day until answered
+  ({page, ctx, errors, run, tab} = await openApp(browser, {at: '2026-12-04T12:30:00Z'}));
   await run(gym, null, 600);
   await tab('today');
   const eve = await page.evaluate(() => ({
@@ -408,7 +408,7 @@ test('“Did you do it?” comes up from 7pm on the day the session was planned'
     nudge: ($('today-content').querySelector('.did-nudge') || {}).textContent || '',
     inNudge: unconfirmedIn(addDays(todayStr(), -ASK_DAYS), todayStr()).some(s => s.date === todayStr())
   }));
-  check(eve.ask.join() === 'Gym' && eve.rest === false, '7.30pm: asked, and still a training day', eve);
+  check(eve.ask.join() === 'Gym' && eve.rest === false, '12.30pm: asked, and still a training day', eve);
   check(eve.inNudge && /planned sessions? not logged/.test(eve.nudge), 'Today’s reminder includes it', eve);
   await tab('exercise');
   const ex = await page.evaluate(() => !!document.querySelector('.exday.today .did-row'));

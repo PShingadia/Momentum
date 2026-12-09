@@ -2,7 +2,7 @@
    The app's scripts share one global scope; load order is set in index.html (core first, main last). */
 'use strict';
 // ---------- EXERCISE ----------
-/* Planned sessions not logged (unconfirmedOn in core.js: from 7pm on the day, and after) sit in their own day on
+/* Planned sessions not logged (unconfirmedOn in core.js: from midday on the day, and after) sit in their own day on
    this tab with "Did you do it?": Yes logs it with the planned figures, No marks it missed; both can be undone.
    Today shows a one-line reminder for the last ASK_DAYS days that opens the right week here, and the to-do asks
    about today's. Older ones not answered simply don't count. */
