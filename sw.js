@@ -1,8 +1,10 @@
 /* Momentum Coach service worker: the app opens and works without signal.
-   App files: network first (so updates arrive), saved copy when offline.
+   App files: network first (so updates arrive), saved copy when offline. They are fetched with cache: 'no-cache', so
+   the phone asks GitHub whether each file changed (a tiny "not modified" reply when it hasn't) instead of using its
+   own 10-minute copy: otherwise just after a release the new page could load with last version's scripts.
    Libraries and fonts: cached after first use.
    Your data and food searches always go to the network (the app keeps its own offline copy of your data). */
-const SHELL = 'momentum-shell-v67';
+const SHELL = 'momentum-shell-v68';
 const CORE = [
   './',
   './index.html',
@@ -56,9 +58,9 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
   if (u.origin === location.origin) {
-    // own files: network first, fall back to the saved copy
+    // own files: network first (checked with GitHub, see above), fall back to the saved copy
     e.respondWith(
-      fetch(req)
+      fetch(req, {cache: 'no-cache'})
         .then(r => {
           if (r.ok) {
             const copy = r.clone();

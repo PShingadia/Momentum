@@ -501,6 +501,11 @@ test('coach foods: pick the meal before adding, and Add again after deleting', a
   await ctx.close();
 });
 
+test('updates: app files are checked with the server, so a new page never runs with old scripts', async () => {
+  const sw = require('fs').readFileSync(require('path').join(__dirname, '..', 'sw.js'), 'utf8');
+  check(/fetch\(req, \{cache: 'no-cache'\}\)/.test(sw), 'own files are fetched with no-cache', '');
+});
+
 test('weigh-in: ‹ › and the calendar choose the day, and fill the form with what was saved', async browser => {
   const {page, ctx, errors, run, tab} = await openApp(browser);
   await run(

@@ -46,7 +46,8 @@ Before committing, go through the change and say in the reply that it was done:
     the phone; a card can set `data-fold-sum` for its folded line); `js/tips.js` one-time tips; `js/main.js` start-up.
   - `db.js` the data layer: a local copy on the phone synced to his Supabase project (table `docs`: user_id, col,
     id, data). `foodsearch.js` Open Food Facts search and barcodes; `commonfoods.js` everyday UK foods.
-- `sw.js`: **bump `SHELL` (`momentum-shell-vNN`) on every change**, and add any new file to its `CORE` list.
+- `sw.js`: **bump `SHELL` (`momentum-shell-vNN`) on every change**, and add any new file to its `CORE` list. It fetches app files with
+  `cache: 'no-cache'` so a new page never runs with the last version's scripts (9 Dec: Weigh in's arrows did nothing).
 - Tests: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` runs about 175 browser checks with a
   stand-in Supabase and made-up data (`tests/`, never his account; the app never loads them). Run them before every
   release and add a check for anything new; also look at screenshots at phone width.
@@ -95,5 +96,5 @@ Before committing, go through the change and say in the reply that it was done:
   `405378d` (v45, before the tests, tips and tidy-up), `2eecb9b` (v46 with the full checks, before the code was
   unpacked), `c2e93a7` (v47, before Food Insights and voice got their own files), `3176c84` (v48, before food.js was split),
   `cda9229` (v49, before the day and week calendar), `7701650` (v50, before the calendar's Today button), `fdd4345` (v51 with fixed tests, before the battery checks), `b8b6e11` (v52, before the calorie fixes),
-  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector), `84e6b9b` (v58, before macros in the meal headers), `c722bfe` (v59, before the week-aware calories item and the flat tab bar), `455bc00` (v60, before the tab bar went back to floating, lower), `771827c` (v61, before unconfirmed days stopped counting as rest days), `fc8dc8d` (v62, before "Did you do it?" from 7pm on the day), `a37c898` (v63, before routine calories by the formula), `faadf46` (v64, before the meal picker, Add again and Move…), `f5a15dc` (v65, before automatic foods were matched by meal), `5e8a724` (v66, before the weigh-in day bar).
+  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector), `84e6b9b` (v58, before macros in the meal headers), `c722bfe` (v59, before the week-aware calories item and the flat tab bar), `455bc00` (v60, before the tab bar went back to floating, lower), `771827c` (v61, before unconfirmed days stopped counting as rest days), `fc8dc8d` (v62, before "Did you do it?" from 7pm on the day), `a37c898` (v63, before routine calories by the formula), `faadf46` (v64, before the meal picker, Add again and Move…), `f5a15dc` (v65, before automatic foods were matched by meal), `5e8a724` (v66, before the weigh-in day bar), `9ce1422` (v67, before updates were checked with the server).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.
