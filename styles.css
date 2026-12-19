@@ -1554,34 +1554,40 @@ details.more summary {
 .wk-head.over .wk-big {
   color: var(--energy);
 }
+/* Week / Month / Year table: one grid whose rows share its columns (subgrid), so every figure lines up; labels and
+   figures stay on one line, figures right-aligned in tabular numerals, sized to the card (cqi). When it can't fit,
+   as at large text sizes, each label goes on its own line above its four figures instead of clipping or scrolling.
+   The current day, week or month is a tinted row (aria-current), not "so far" after its label. */
+.wk-card {
+  container-type: inline-size;
+}
 .wk-table {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) repeat(4, max-content);
+  column-gap: clamp(8px, 3cqi, 14px);
+  font-size: clamp(12px, 3.7cqi, 14px);
   font-variant-numeric: tabular-nums;
 }
 .wk-row {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 1.25fr 1fr 1fr 1fr 1.1fr;
-  gap: 6px;
-  padding: 8px 2px;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  padding: 8px 6px;
   border-bottom: 1px solid var(--border);
-  font-size: 13.5px;
+  white-space: nowrap;
   text-align: right;
 }
 .wk-row span:first-child {
   text-align: left;
   font-weight: 600;
 }
-.wk-row em {
-  font-style: normal;
-  font-weight: 400;
-  color: var(--muted);
-  font-size: 11.5px;
-}
 .wk-row:last-child {
   border-bottom: 0;
 }
 .wk-th {
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-size: 0.78em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -1589,7 +1595,10 @@ details.more summary {
   font-weight: 400;
 }
 .wk-row.today {
-  color: var(--fg);
+  border-radius: 10px;
+  border-bottom-color: transparent;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 .wk-row.muted {
   color: var(--muted);
@@ -1597,7 +1606,21 @@ details.more summary {
 .wk-none {
   grid-column: 2/-1;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 0.92em;
+}
+@container (max-width: 18em) {
+  .wk-table {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 6px;
+    font-size: clamp(11px, 4.4cqi, 13px);
+  }
+  .wk-row span:first-child,
+  .wk-none {
+    grid-column: 1 / -1;
+  }
+  .wk-th span:first-child {
+    display: none;
+  }
 }
 .wk-row .u {
   color: var(--warn);

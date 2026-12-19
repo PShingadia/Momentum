@@ -933,9 +933,10 @@ function periodSoFarHtml(today) {
       .map(function (G) {
         if (!G.n)
           return (
-            '<div class="wk-row muted"><span>' +
+            '<div class="wk-row muted' +
+            (G.today ? ' today" aria-current="date' : '') +
+            '"><span>' +
             G.label +
-            (G.today ? ' (today)' : '') +
             '</span><span class="wk-none">Nothing logged</span></div>'
           );
         cumT += G.tg;
@@ -943,10 +944,9 @@ function periodSoFarHtml(today) {
           rt = calTol(cumT);
         return (
           '<div class="wk-row' +
-          (G.today ? ' today' : '') +
+          (G.today ? ' today" aria-current="date' : '') +
           '"><span>' +
           G.label +
-          (G.today ? ' <em>so far</em>' : '') +
           '</span><span>' +
           fmt(G.eat) +
           '</span><span>' +

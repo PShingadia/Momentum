@@ -501,6 +501,30 @@ test('coach foods: pick the meal before adding, and Add again after deleting', a
   await ctx.close();
 });
 
+test('summary table: one line per row on a phone, current row tinted, nothing clipped or scrolling', async browser => {
+  for (const w of [320, 390]) {
+    const {page, ctx, errors, tab} = await openApp(browser, {width: w});
+    await tab('today');
+    for (const per of ['week', 'month', 'year']) {
+      await page.click('[data-wkp="' + per + '"]');
+      const r = await page.evaluate(() => {
+        const t = document.querySelector('.wk-table'),
+          row = t.querySelector('.wk-row.today[aria-current]'),
+          tops = row ? [...row.children].slice(1).map(s => Math.round(s.getBoundingClientRect().top)) : [];
+        return {
+          over: t.scrollWidth > t.clientWidth,
+          soFar: /so far|\(today\)/.test(t.textContent),
+          current: !!row,
+          figuresOneLine: new Set(tops).size === 1
+        };
+      });
+      check(!r.over && !r.soFar && r.current && r.figuresOneLine, w + ' px ' + per + ': fits, current row tinted', r);
+    }
+    check(!errors.length, 'no errors', errors);
+    await ctx.close();
+  }
+});
+
 test('updates: app files are checked with the server, so a new page never runs with old scripts', async () => {
   const sw = require('fs').readFileSync(require('path').join(__dirname, '..', 'sw.js'), 'utf8');
   check(/fetch\(req, \{cache: 'no-cache'\}\)/.test(sw), 'own files are fetched with no-cache', '');
