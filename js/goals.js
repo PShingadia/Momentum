@@ -416,14 +416,47 @@ $('import-file').addEventListener('change', function () {
     });
 });
 $('sync-now').addEventListener('click', function () {
-  Store.pull().then(function () {
-    showToast(Store.status === 'synced' ? 'Up to date.' : Store.statusMsg || 'Sync attempted.');
+  var ask = !Store.maySend() && Store.queue().length;
+  (ask
+    ? confirmDialog(
+        'Is this the only Momentum tab open? With another one open, an older change could replace a newer one.',
+        'Yes, send'
+      )
+    : Promise.resolve(false)
+  ).then(function (alone) {
+    if (alone) Store.onlyTab = true;
+    Store.pull().then(function () {
+      showToast(Store.status === 'synced' ? 'Up to date.' : Store.statusMsg || 'Sync attempted.');
+    });
   });
 });
-$('signout-btn').addEventListener('click', function () {
-  Store.client.auth.signOut().then(function () {
-    location.reload();
+/* Signs out and starts the app afresh. Unsent changes wait on the phone for the next sign-in to this account; any the
+   phone couldn't store would be lost, so it asks first. `before` runs once that's agreed. */
+function signOut(before) {
+  var n = Store.unsaved(),
+    asked = n
+      ? confirmDialog(
+          'Phone storage is full, and ' +
+            n +
+            (n === 1 ? ' change hasn’t' : ' changes haven’t') +
+            ' been saved. Signing out now loses ' +
+            (n === 1 ? 'it' : 'them') +
+            '. To keep what you added or edited, cancel and tap Back up data first, ' +
+            'then import it into this same account. ' +
+            'A backup can’t keep deletions: you’d need to delete those again.',
+          'Sign out and lose ' + (n === 1 ? 'it' : 'them')
+        )
+      : Promise.resolve(true);
+  asked.then(function (ok) {
+    if (!ok) return;
+    if (before) before();
+    Store.client.auth.signOut().then(function () {
+      location.reload();
+    });
   });
+}
+$('signout-btn').addEventListener('click', function () {
+  signOut();
 });
 $('reset-config-btn').addEventListener('click', function () {
   var b = this;
@@ -432,10 +465,7 @@ $('reset-config-btn').addEventListener('click', function () {
     b.textContent = 'Tap again to confirm';
     return;
   }
-  Cfg.clear();
-  Store.client.auth.signOut().then(function () {
-    location.reload();
-  });
+  signOut(Cfg.clear);
 });
 $('sync-pill').addEventListener('click', function () {
   goToTab('goals');
@@ -523,7 +553,7 @@ function phoneStore() {
   var n = 0;
   try {
     for (var i = 0; i < localStorage.length; i++) {
-      var k = localStorage.key(i);
+      var k = localStorage.key(i) || ''; // none, if another tab has just removed one
       n += (k.length + (localStorage.getItem(k) || '').length) * 2;
     }
   } catch (e) {}

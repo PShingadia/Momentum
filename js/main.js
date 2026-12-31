@@ -426,8 +426,52 @@ $('cfg-save').addEventListener('click', function () {
   Cfg.save(url, key);
   location.reload();
 });
+var pageUser = null; // the account this page has been showing
+/* A different account signed in on a page that has shown someone else's data: start the page afresh, so nothing of
+   theirs (on screen, or a reply still on its way) reaches this account. If the last account has changes that exist only
+   in this page, refuse instead, as starting afresh would lose them. */
+function changeAccount() {
+  Store.user = null;
+  if (Store.unsaved()) Store.client.auth.signOut({scope: 'local'}).then(showSignIn);
+  else location.reload();
+}
+function showSignIn() {
+  gate('auth');
+  setAuthMode('signin');
+  var n = Store.unsaved();
+  if (n)
+    authMsg(
+      'Phone storage is full, and ' +
+        n +
+        (n === 1 ? ' change' : ' changes') +
+        ' from the last account couldn’t be saved. Without closing Momentum, sign in to that account again to send ' +
+        (n === 1 ? 'it.' : 'them.')
+    );
+}
+/* Changes an older version left unsent (Store.oldQueue): asks whose they are, each time the app opens, until claimed. */
+function offerOldChanges() {
+  var n = Store.user ? Store.oldChanges() : 0;
+  if (!n) return;
+  confirmDialog(
+    n +
+      (n === 1 ? ' change' : ' changes') +
+      ' made before the last update never reached the cloud. Add ' +
+      (n === 1 ? 'it' : 'them') +
+      ' to ' +
+      (Store.user.email || 'this account') +
+      '? Only say yes if nobody else has signed in on this phone. You can undo it in Undo & restore.',
+    'Yes, add'
+  ).then(function (ok) {
+    if (ok) showToast(Store.claimOldQueue() ? 'Added.' : Store.unsavedMsg());
+  });
+}
 function signedIn(user) {
   if (!user) return;
+  if (pageUser && pageUser !== user.id) {
+    changeAccount();
+    return;
+  }
+  pageUser = user.id;
   Store.user = user;
   $('acct-email').textContent = user.email || '—';
   gate(null);
@@ -436,10 +480,11 @@ function signedIn(user) {
   else {
     Store.emit();
   }
-  Store.pull().then(scheduleRender).then(pruneErrors);
+  Store.pull().then(scheduleRender).then(pruneErrors).then(offerOldChanges);
   if (window.ErrorLog && !window.ErrorLog._on) {
     window.ErrorLog._on = 1;
     window.ErrorLog.setSender(function (batch) {
+      if (!Store.user) throw new Error('Signed out'); // kept, and sent after the next sign-in
       batch.forEach(function (r) {
         DB.collection('errors').doc(r.id).set(r);
       });
@@ -460,13 +505,20 @@ function start() {
     return;
   }
   Store.client.auth.onAuthStateChange(function (ev, session) {
+    // another account signed in, perhaps in another tab: this page stops saving at once
+    var other = session && session.user && pageUser && session.user.id !== pageUser;
+    if (other) Store.user = null;
     if (ev === 'PASSWORD_RECOVERY') {
       gate('auth');
       setAuthMode('newpass');
     } else if (ev === 'SIGNED_OUT') {
       Store.user = null;
-      gate('auth');
-      setAuthMode('signin');
+      showSignIn();
+    } else if (other) {
+      // after this handler: the sign-in library mustn't be called from inside it
+      setTimeout(function () {
+        signedIn(session.user);
+      }, 0);
     }
   });
   Store.client.auth

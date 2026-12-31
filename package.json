@@ -4,7 +4,8 @@
   "description": "Momentum Coach: food and fitness tracker",
   "scripts": {
     "test": "node tests/run.js",
-    "format": "prettier --write \"js/*.js\" db.js foodsearch.js sw.js \"tests/*.js\" styles.css"
+    "format": "prettier --write \"js/*.js\" db.js foodsearch.js sw.js \"tests/*.js\" styles.css",
+    "format:check": "prettier --check \"js/*.js\" db.js foodsearch.js sw.js \"tests/*.js\" styles.css"
   },
   "devDependencies": {
     "playwright": "^1.63.0",

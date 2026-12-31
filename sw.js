@@ -2,9 +2,11 @@
    App files: network first (so updates arrive), saved copy when offline. They are fetched with cache: 'no-cache', so
    the phone asks GitHub whether each file changed (a tiny "not modified" reply when it hasn't) instead of using its
    own 10-minute copy: otherwise just after a release the new page could load with last version's scripts.
-   Libraries and fonts: cached after first use.
+   The Supabase library: the app can't start without it, so it is saved with the app files. If any of them can't be
+   fetched the new version isn't installed, and the old one stays as it was until a later try.
+   Fonts: cached after first use.
    Your data and food searches always go to the network (the app keeps its own offline copy of your data). */
-const SHELL = 'momentum-shell-v70';
+const SHELL = 'momentum-shell-v72';
 const CORE = [
   './',
   './index.html',
@@ -21,6 +23,7 @@ const CORE = [
   './js/progress.js',
   './js/insights.js',
   './js/goals.js',
+  './js/assess.js',
   './js/coach.js',
   './js/voice.js',
   './js/fold.js',
@@ -35,13 +38,15 @@ const CORE = [
   './icon-192.png',
   './icon-512.png'
 ];
+// exactly as in index.html (the tests check)
+const LIBRARY = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
 const STATIC = /cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com/;
 
 self.addEventListener('install', e => {
   e.waitUntil(
     caches
       .open(SHELL)
-      .then(c => c.addAll(CORE))
+      .then(c => c.addAll([...CORE, LIBRARY]))
       .then(() => self.skipWaiting())
   );
 });

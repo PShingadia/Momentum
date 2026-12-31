@@ -9,9 +9,8 @@
 const path = require('path');
 const fs = require('fs');
 const {chromium} = require('playwright');
-const {useFakes} = require('./fakes');
+const {useFakes, seedRows, fakeLibrary, SITE, APP, unfaked} = require('./fakes');
 
-const APP = 'file://' + path.resolve(__dirname, '..', 'index.html');
 const TODAY = '2026-12-04'; // a Friday; the clock is fixed at 11am (late morning, so dates never drift and today's plan is still the plan)
 const NOW = new Date(TODAY + 'T11:00:00Z');
 const GOALS = ['lose', 'maintain', 'recomp', 'gain', 'fitness'];
@@ -31,6 +30,7 @@ async function openApp(browser, opts = {}) {
     viewport: {width: opts.width || 390, height: 844},
     hasTouch: true,
     isMobile: true,
+    serviceWorkers: 'block', // the tests answer every request themselves
     timezoneId: 'Europe/London',
     locale: 'en-GB'
   });
@@ -530,6 +530,118 @@ test('updates: app files are checked with the server, so a new page never runs w
   check(/fetch\(req, \{cache: 'no-cache'\}\)/.test(sw), 'own files are fetched with no-cache', '');
 });
 
+/* ---------- opening without signal: the real sw.js, in the browser, with made-up servers ---------- */
+
+/* A phone with the real service worker. `net` says what the made-up servers do from now on: offline, or the library's
+   server `library` 'ok', 'down' (answers 503) or 'cut off' (the connection drops), and which `worker` is published. */
+async function workerPhone(browser, worker) {
+  const net = {offline: false, library: 'ok', worker},
+    library = fakeLibrary(seedRows('recomp', TODAY));
+  const ctx = await browser.newContext({viewport: {width: 390, height: 844}, timezoneId: 'Europe/London'});
+  await ctx.route(/^https?:/, r => {
+    const url = r.request().url();
+    if (net.offline) return r.abort();
+    if (url.startsWith(SITE + 'sw.js')) return r.fulfill({contentType: 'text/javascript', body: net.worker});
+    if (url.startsWith(SITE)) {
+      const file = new URL(url).pathname.slice(1) || 'index.html';
+      return r.fulfill({path: path.join(__dirname, '..', file)});
+    }
+    if (!/supabase-js/.test(url)) {
+      if (!/fonts\.googleapis|fonts\.gstatic/.test(url)) unfaked.push(url);
+      return r.abort();
+    }
+    // only the worker's own request fails: the page has its copy
+    if (net.library === 'cut off' && r.request().serviceWorker()) return r.abort();
+    const status = net.library === 'down' && r.request().serviceWorker() ? 503 : 200;
+    return r.fulfill({
+      status,
+      contentType: 'text/javascript',
+      headers: {'access-control-allow-origin': '*'},
+      body: library
+    });
+  });
+  const page = await ctx.newPage();
+  await page.clock.setFixedTime(NOW);
+  // opens the app; true if it starts and shows the person's entries
+  const open = async () => {
+    await page.goto(APP).catch(() => {});
+    return page
+      .waitForFunction(() => window.state && state.ready && state.food.length > 0, null, {timeout: 4000})
+      .then(
+        () => true,
+        () => false
+      );
+  };
+  // installs the published worker, waits until none is part-way through, then says what the phone has
+  const settled = () =>
+    page.evaluate(async () => {
+      // a new address each time, as the browser's own check for a changed worker can't be answered by a test
+      const reg = await navigator.serviceWorker.register('sw.js?' + performance.now());
+      for (let w; (w = reg.installing || reg.waiting || (reg.active.state !== 'activated' && reg.active));)
+        await new Promise(done => w.addEventListener('statechange', done, {once: true}));
+      return {caches: await caches.keys(), signIn: localStorage.getItem('test-sign-in')};
+    });
+  return {ctx, page, net, open, settled};
+}
+const SW = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+// the last version's worker, which kept the library only once a page had asked for it
+const OLD_SW = SW.replace(/momentum-shell-v\d+/, 'momentum-shell-v0').replace('[...CORE, LIBRARY]', 'CORE');
+const SHELL = SW.match(/momentum-shell-v\d+/)[0];
+
+test('offline MO-SW-COLD-OFFLINE: opened once, then no signal: it opens', async browser => {
+  const {ctx, net, open, settled} = await workerPhone(browser, SW);
+  check(await open(), 'opens with signal');
+  await settled();
+  net.offline = true;
+  check(await open(), 'and without, though that was the first visit');
+  await ctx.close();
+});
+
+test('offline MO-SW-COLD-OFFLINE: signal lost just after an update: it opens, still signed in', async browser => {
+  const {ctx, page, net, open, settled} = await workerPhone(browser, OLD_SW);
+  await open();
+  await settled();
+  await open(); // the old worker now has the library too
+  await page.evaluate(() => localStorage.setItem('test-sign-in', 'kept'));
+  net.worker = SW;
+  const has = await settled();
+  check(
+    has.caches.join() === SHELL && has.signIn === 'kept',
+    'updated: only the new copy is left; sign-in untouched',
+    has
+  );
+  net.offline = true;
+  check(await open(), 'opens without signal');
+  await ctx.close();
+});
+
+for (const library of ['down', 'cut off'])
+  test(`offline MO-SW-COLD-OFFLINE: library ${library} during an update: the old version stays whole`, async browser => {
+    const {ctx, page, net, open, settled} = await workerPhone(browser, OLD_SW);
+    await open();
+    await settled();
+    await open();
+    await page.evaluate(() => localStorage.setItem('test-sign-in', 'kept'));
+    Object.assign(net, {worker: SW, library});
+    const has = await settled();
+    check(has.caches.includes('momentum-shell-v0') && has.signIn === 'kept', 'the old copy and sign-in are kept', has);
+    net.offline = true;
+    check(await open(), 'opens without signal');
+    Object.assign(net, {offline: false, library: 'ok'});
+    await open();
+    const later = await settled();
+    check(later.caches.join() === SHELL, 'the update goes in once the library can be reached', later);
+    net.offline = true;
+    check(await open(), 'and then opens without signal');
+    await ctx.close();
+  });
+
+test('offline MO-SW-COLD-OFFLINE: the worker keeps the very library the page loads', async () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const [url] = html.match(/https:[^"]*supabase-js@[\d.]+[^"]*/);
+  check(SW.includes(`const LIBRARY = '${url}'`), 'same address and version in index.html and sw.js', url);
+});
+
 test('weigh-in: ‹ › and the calendar choose the day, and fill the form with what was saved', async browser => {
   const {page, ctx, errors, run, tab} = await openApp(browser);
   await run(
@@ -652,6 +764,392 @@ test('storage: ⚙ shows how full the phone store is, and Today flags it at half
     sum: document.getElementById('store-sum').textContent
   }));
   check(after.goals && /Over half full/.test(after.sum), 'tapping it opens ⚙ at the storage line', after);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+/* ---------- nothing logged is lost on the way to the cloud, or sent to the wrong account ---------- */
+// the data layer on its own (tests/sync.js), then the same through the real screens
+require('./sync')(test, check);
+
+test('sync DL-01: a change made while phone storage is full still reaches the cloud', async browser => {
+  const {page, ctx, errors} = await openApp(browser);
+  const r = await page.evaluate(async () => {
+    // fill what is left of the phone's storage, to the last character
+    for (let fill = 'x'.repeat(1 << 20), n = 0; fill;) {
+      try {
+        localStorage.setItem('test-fill-' + n++, fill);
+      } catch (e) {
+        fill = fill.slice(0, fill.length >> 1);
+      }
+    }
+    await DB.doc('food/dl01').set({date: '2026-12-04', meal: 'lunch', description: 'Full', calories: 1});
+    await new Promise(done => setTimeout(done, 300));
+    return {
+      sent: window.__cloud.upserts.filter(u => u.id === 'dl01').length,
+      waiting: MomentumStore.queue().length,
+      status: MomentumStore.status
+    };
+  });
+  check(r.sent === 1 && r.waiting === 0 && r.status === 'synced', 'sent once, nothing left waiting', r);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('sync DL-02: a change sent while the app is still fetching stays on screen', async browser => {
+  const {page, ctx, errors} = await openApp(browser);
+  const r = await page.evaluate(async () => {
+    const S = MomentumStore,
+      table = S.client.from('docs'),
+      range = table.range,
+      old = await range(0, 999),
+      gone = old.data.find(d => d.col === 'food').id,
+      answers = [];
+    // two overlapping fetches, both answered with the copy from before the changes
+    table.range = () => new Promise(answer => answers.push(() => answer({error: null, data: old.data.slice(0, 999)})));
+    const pulls = [S.pull()];
+    await DB.doc('food/dl02').set({date: '2026-12-04', meal: 'lunch', description: 'Mid-fetch', calories: 1});
+    await DB.doc('food/' + gone).delete();
+    await new Promise(done => setTimeout(done, 300));
+    pulls.push(S.pull());
+    const shown = [];
+    for (const i of [0, 1]) {
+      answers[i]();
+      await pulls[i];
+      shown.push({added: !!S.cache.food.dl02, deleted: !S.cache.food[gone]});
+    }
+    table.range = range;
+    return {shown, sent: window.__cloud.upserts.some(u => u.id === 'dl02')};
+  });
+  check(
+    r.sent && r.shown.every(s => s.added && s.deleted),
+    'the new entry stays and the deleted one stays gone, after each fetch',
+    r
+  );
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+const signInAs = async (page, email) => {
+  await page.fill('#auth-email', email);
+  await page.fill('#auth-pass', 'made-up');
+  await page.click('#auth-submit');
+};
+const ready = page => page.waitForFunction(() => window.state && state.ready && MomentumStore.status === 'synced');
+const goOffline = page =>
+  page.evaluate(() => Object.defineProperty(navigator, 'onLine', {configurable: true, get: () => false}));
+
+test('sync MO-DL03-CANDIDATE (screens): signed out with an unsent entry, someone else signs in, then the first person again', async browser => {
+  const {page, ctx, errors} = await openApp(browser);
+  await goOffline(page);
+  await page.evaluate(() =>
+    DB.doc('food/a1').set({date: '2026-12-04', meal: 'lunch', description: 'A only', calories: 1})
+  );
+  await page.evaluate(() => {
+    window.__firstPage = true;
+    window.__cloud.onAuth('SIGNED_OUT', null);
+  });
+  check(await page.isVisible('#gate-auth'), 'signed out: the sign-in screen shows');
+  const refused = await page.evaluate(() =>
+    DB.doc('food/late')
+      .set({date: '2026-12-04'})
+      .then(
+        () => false,
+        () => true
+      )
+  );
+  check(refused, 'a late change while signed out is refused, not kept for the next person');
+  await signInAs(page, 'user-b@example.com');
+  await page.waitForFunction(() => !window.__firstPage);
+  await ready(page);
+  const b = await page.evaluate(() => ({
+    user: MomentumStore.user.id,
+    food: state.food.length,
+    goals: state.goals,
+    sent: window.__cloud.upserts.length,
+    asked: !!document.querySelector('.confirm-ov')
+  }));
+  check(
+    b.user === 'user-b' && b.food === 0 && !b.goals && b.sent === 0 && !b.asked,
+    'B sees none of it and sends none of it',
+    b
+  );
+  await page.evaluate(() => {
+    window.__firstPage = true;
+    window.__cloud.onAuth('SIGNED_OUT', null);
+  });
+  await signInAs(page, 'test@example.com');
+  await page.waitForFunction(() => !window.__firstPage);
+  await ready(page);
+  const a = await page.evaluate(() => ({
+    sent: window.__cloud.upserts.filter(u => u.id === 'a1').map(u => u.user_id),
+    shown: state.food.some(f => f.id === 'a1')
+  }));
+  check(a.sent.join() === 'test-user' && a.shown, 'back as A: it shows, and is sent once, as A', a);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('sync DL-10: another account signing in from another tab stops this page at once, then starts it afresh', async browser => {
+  const {page, ctx, errors} = await openApp(browser);
+  const stopped = await page.evaluate(() => {
+    const b = {id: 'user-b', email: 'user-b@example.com'};
+    sessionStorage.setItem('fake-user', JSON.stringify(b));
+    window.__firstPage = true;
+    window.__cloud.onAuth('SIGNED_IN', {user: b});
+    return MomentumStore.user === null;
+  });
+  check(stopped, 'nothing more is saved from this page');
+  await page.waitForFunction(() => !window.__firstPage);
+  await ready(page);
+  const b = await page.evaluate(() => [MomentumStore.user.id, state.food.length, window.__cloud.upserts.length]);
+  check(b.join() === 'user-b,0,0', 'a fresh page for B, with none of A’s data', b);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('sync MO-DEL-X003/X004 (screens): Sign out and Reset say what a backup can’t keep, and fit a 320 px phone', async browser => {
+  const {page, ctx, errors, tab} = await openApp(browser, {width: 320});
+  await goOffline(page);
+  await tab('goals');
+  await page.evaluate(() => {
+    for (let fill = 'x'.repeat(1 << 20), n = 0; fill;) {
+      try {
+        localStorage.setItem('test-fill-' + n++, fill);
+      } catch (e) {
+        fill = fill.slice(0, fill.length >> 1);
+      }
+    }
+    DB.collection('food').doc('s0_0').delete();
+    showToast('Deleted.');
+  });
+  await page.waitForTimeout(300);
+  // the parts of a box that stick out of it, or of the screen
+  const spills = box =>
+    page.evaluate(box => {
+      const b = document.querySelector(box).getBoundingClientRect(),
+        out = r => r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1;
+      return [
+        ...(b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight ? ['screen'] : []),
+        ...[...document.querySelectorAll(box + ' p, ' + box + ' button, ' + box + ' span')].flatMap(el => {
+          const text = document.createRange();
+          text.selectNodeContents(el);
+          return out(el.getBoundingClientRect()) || out(text.getBoundingClientRect()) ? [el.textContent] : [];
+        })
+      ];
+    }, box);
+  const toast = await page.textContent('#toast-msg');
+  check(/keeps entries, not deletions/.test(toast), 'the pop-up says it', toast);
+  const spilt = await spills('#toast');
+  check(!spilt.length, 'the pop-up fits', spilt);
+  for (const [name, taps] of [
+    ['signout-btn', 1],
+    ['reset-config-btn', 2]
+  ]) {
+    await page.evaluate(
+      ([name, taps]) => {
+        $('toast').hidden = true;
+        window.__config = MomentumConfig.get().key;
+        for (let i = 0; i < taps; i++) $(name).click();
+      },
+      [name, taps]
+    );
+    await page.waitForSelector('.confirm-ov');
+    const says = await page.textContent('.confirm-ov p'),
+      out = await spills('.confirm-ov .sheet');
+    check(
+      /Signing out now loses it/.test(says) &&
+        /added or edited/.test(says) &&
+        /can’t keep deletions/.test(says) &&
+        /this same account/.test(says),
+      name + ': entries, deletions and whose account',
+      says
+    );
+    check(!out.length, name + ': the question fits', out);
+    await page.click('.confirm-ov [data-cf="0"]');
+    const still = await page.evaluate(
+      () => MomentumStore.user && MomentumStore.unsaved() === 1 && MomentumConfig.get().key === window.__config
+    );
+    check(still, name + ': Cancel changes nothing');
+  }
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('sync MO-DL12-V3-NO-WEBLOCKS (screens): an old browser keeps changes until Sync now is confirmed', async browser => {
+  const {page, ctx, errors, tab} = await openApp(browser);
+  await page.evaluate(() => Object.defineProperty(navigator, 'locks', {configurable: true, value: undefined}));
+  await page.evaluate(() =>
+    DB.doc('food/old').set({date: '2026-12-04', meal: 'lunch', description: 'Old', calories: 1})
+  );
+  await page.waitForTimeout(200);
+  const now = () =>
+    page.evaluate(() => ({
+      sent: window.__cloud.upserts.some(u => u.id === 'old'),
+      toast: $('toast-msg').textContent,
+      pill: $('sync-text').textContent,
+      account: $('acct-sync').textContent
+    }));
+  let r = await now();
+  check(
+    !r.sent &&
+      r.pill === 'Sync issue' &&
+      r.toast === r.account &&
+      /^Stored on this phone, but not sent yet/.test(r.account),
+    'not sent, and says why',
+    r
+  );
+  await tab('goals');
+  await page.click('#sync-now');
+  await page.click('.confirm-ov [data-cf="0"]');
+  await page.waitForTimeout(200);
+  r = await now();
+  check(!r.sent, 'Cancel: still kept back', r);
+  await page.click('#sync-now');
+  await page.click('.confirm-ov [data-cf="1"]');
+  await page.waitForTimeout(200);
+  r = await now();
+  check(r.sent && r.pill === 'Saved', 'Yes: sent, and says Saved', r);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('sync MO-DL11-V2-SAME-ACCOUNT-TABS (browser): two real tabs logging at the same moments, offline, lose nothing', async browser => {
+  const EACH = 40;
+  const {page, ctx, errors} = await openApp(browser);
+  const openTab = async () => {
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errors.push(e.message));
+    await useFakes(p, {today: TODAY});
+    await p.goto(APP);
+    await p.waitForFunction(() => window.state && state.ready && MomentumStore.status === 'synced');
+    return p;
+  };
+  const second = await openTab();
+  const log = async (p, name) => {
+    await goOffline(p);
+    return p.evaluate(
+      async ([name, n]) => {
+        for (let i = 0; i < n; i++) {
+          await new Promise(r => setTimeout(r, 0));
+          DB.doc('food/' + name + i).set({date: '2026-12-04', description: name + i, calories: 1});
+        }
+      },
+      [name, EACH]
+    );
+  };
+  await Promise.all([log(page, 'one'), log(second, 'two')]);
+  await page.close();
+  await second.close();
+  const third = await openTab();
+  const got = await third.evaluate(() => {
+    const mine = id => /^(one|two)\d+$/.test(id);
+    return {
+      shown: state.food.filter(f => mine(f.id)).length,
+      sent: new Set(window.__cloud.upserts.filter(u => u.col === 'food' && mine(u.id)).map(u => u.id)).size,
+      waiting: MomentumStore.queue().length
+    };
+  });
+  check(got.shown === 2 * EACH && got.sent === 2 * EACH && !got.waiting, 'reopened: every entry shown and sent', got);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('sync MO-DL01-RESIDUAL-DURABILITY (screens): full and offline says “not saved”, and sign-out can’t lose it unasked', async browser => {
+  const {page, ctx, errors, tab} = await openApp(browser);
+  await goOffline(page);
+  await tab('food');
+  await page.evaluate(() => {
+    for (let fill = 'x'.repeat(1 << 20), n = 0; fill;) {
+      try {
+        localStorage.setItem('test-fill-' + n++, fill);
+      } catch (e) {
+        fill = fill.slice(0, fill.length >> 1);
+      }
+    }
+  });
+  await page.fill('#food-desc', 'Test banana');
+  await page.press('#food-desc', 'Escape');
+  await page.waitForTimeout(300);
+  await page.fill('#food-cal', '105');
+  await page.evaluate(() => $('food-form').requestSubmit());
+  await page.waitForTimeout(300);
+  const says = await page.evaluate(() => ({
+    toast: $('toast-msg').textContent,
+    pill: $('sync-text').textContent,
+    account: $('acct-sync').textContent
+  }));
+  const NOT = /^Phone storage is full: 1 change isn’t saved yet/;
+  check(
+    NOT.test(says.toast) && NOT.test(says.account) && says.pill === 'Sync issue',
+    'the pop-up, the pill and Account all say it isn’t saved',
+    says
+  );
+  await page.evaluate(() => $('signout-btn').click());
+  await page.waitForTimeout(200);
+  const ask = await page.textContent('.confirm-ov p').catch(() => '');
+  check(/Signing out now loses it/.test(ask), 'Sign out asks first', ask);
+  await page.click('.confirm-ov [data-cf="0"]');
+  // signed out by the server instead: someone else is turned away, and the first person gets it back
+  const told = await page.evaluate(() => {
+    window.__firstPage = true;
+    window.__cloud.onAuth('SIGNED_OUT', null);
+    const msg = $('auth-msg').textContent;
+    $('auth-msg').textContent = '';
+    return msg;
+  });
+  check(/sign in to that account again/.test(told), 'signed out by the server: says how to get it back', told);
+  await signInAs(page, 'user-b@example.com');
+  await page.waitForTimeout(300);
+  const away = await page.evaluate(() => ({
+    msg: $('auth-msg').textContent,
+    user: MomentumStore.user,
+    same: window.__firstPage,
+    tried: sessionStorage.getItem('fake-user')
+  }));
+  check(
+    /sign in to that account again/.test(away.msg) && !away.user && away.same && /user-b/.test(away.tried),
+    'B is turned away, and told why',
+    away
+  );
+  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', {configurable: true, get: () => true}));
+  await signInAs(page, 'test@example.com');
+  await ready(page);
+  const sent = await page.evaluate(() =>
+    window.__cloud.upserts.filter(u => u.col === 'food').map(u => [u.user_id, u.data.description])
+  );
+  check(JSON.stringify(sent) === '[["test-user","Test banana"]]', 'back as A and online: sent, and says Saved', sent);
+  check(!errors.length, 'no errors', errors);
+  await ctx.close();
+});
+
+test('sync MO-DL03-LEGACY (screens): changes left by an older version are only added when the person says yes', async browser => {
+  const old = [
+    {col: 'food', id: 'old1', data: {date: '2026-12-04', meal: 'lunch', description: 'Old', calories: 1}, at: 'x'}
+  ];
+  const {page, ctx, errors} = await openApp(browser, {store: {'mc-queue': JSON.stringify(old)}});
+  const now = () =>
+    page.evaluate(() => ({
+      shown: state.food.some(f => f.id === 'old1'),
+      sent: window.__cloud.upserts.some(u => u.id === 'old1'),
+      kept: !!localStorage.getItem('mc-queue')
+    }));
+  const ask = await page.textContent('.confirm-ov p').catch(() => '');
+  check(/^1 change made before.*test@example\.com/.test(ask), 'asks, naming the account and not the change', ask);
+  await page.click('.confirm-ov [data-cf="0"]');
+  await page.waitForTimeout(300);
+  let r = await now();
+  check(!r.shown && !r.sent && r.kept, 'Cancel: not shown, not sent, still on the phone', r);
+  await page.reload();
+  await page.waitForSelector('.confirm-ov');
+  await page.click('.confirm-ov [data-cf="1"]');
+  await page.waitForTimeout(500);
+  r = await now();
+  check(r.shown && r.sent && !r.kept, 'Yes: added and sent, and the old copy goes', r);
+  await page.click('#toast-undo');
+  await page.waitForTimeout(300);
+  r = await now();
+  check(!r.shown, 'and Undo takes it away', r);
   check(!errors.length, 'no errors', errors);
   await ctx.close();
 });
@@ -1639,11 +2137,16 @@ test('a narrow phone (320 px): nothing spills sideways on any tab', async browse
   await ctx.close();
 });
 
+/* ---------- the coach's conversation, and what it's told ---------- */
+require('./coach')({test, check, openApp});
+
 (async () => {
   const browser = await chromium.launch(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {});
   const t0 = Date.now();
+  let ran = 0;
   for (const t of tests) {
     if (ONLY.length && !ONLY.some(o => t.name.toLowerCase().includes(o.toLowerCase()))) continue;
+    ran++;
     console.log('\n' + t.name);
     try {
       await t.fn(browser);
@@ -1652,6 +2155,9 @@ test('a narrow phone (320 px): nothing spills sideways on any tab', async browse
     }
   }
   await browser.close();
+  console.log('\nthe run itself');
+  check(!unfaked.length, 'no web request got past the stand-ins', unfaked);
+  check(ran > 0, 'at least one test ran', ONLY);
   console.log(`\n${passed} passed, ${failed} failed · ${Math.round((Date.now() - t0) / 1000)} s`);
   process.exit(failed ? 1 : 0);
 })();

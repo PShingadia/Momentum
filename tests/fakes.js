@@ -1,6 +1,12 @@
 /* Momentum tests · fakes.js: a stand-in for Supabase (sign-in and the `docs` table) with made-up data, so the tests
    never touch a real account or the network. Every save the app sends is recorded in window.__cloud for checks. */
 'use strict';
+const path = require('path');
+
+/* A made-up address the app's own files are served from, straight from the disk. Not file://, where the test browser
+   now and then loses everything the page stored when it reloads quickly. */
+const SITE = 'https://momentum.test/';
+const APP = SITE + 'index.html';
 
 /* Made-up data for one person: a weigh-in most days and three meals a day from 1 Oct 2025 to `today`
    (today only has breakfast so far). Numbers wobble a little so averages and gaps aren't round. */
@@ -123,27 +129,45 @@ function seedRows(goalType, today) {
 function fakeSupabase(rows) {
   window.__cloud = {upserts: [], deletes: [], coach: [], calls: 0};
   const ok = r => Promise.resolve(Object.assign({error: null}, r));
+  // who is signed in: the test person unless a test signs in as someone else (kept when the app reloads,
+  // and apart from the phone's own storage, which a test may fill)
+  const TEST = {id: 'test-user', email: 'test@example.com'};
+  const me = () => JSON.parse(sessionStorage.getItem('fake-user')) || TEST;
+  const tell = (event, session) => window.__cloud.onAuth && window.__cloud.onAuth(event, session);
+  // an answer that, like the library's, can be given a header first
+  const answer = r => Object.assign(ok(r), {setHeader: () => answer(r)});
   const q = {
     select: () => q,
+    eq: () => q,
     order: () => q,
-    range: () => ok({data: rows}),
+    setHeader: () => q,
+    range: () => ok({data: me().id === TEST.id ? rows : []}), // anyone else's account is empty
     upsert: u => {
       window.__cloud.upserts.push(...u);
-      return ok({});
+      return answer({});
     },
     delete: () => ({
       match: m => {
         window.__cloud.deletes.push(m);
-        return ok({});
+        return answer({});
       }
     })
   };
   window.supabase = {
     createClient: () => ({
       auth: {
-        onAuthStateChange() {},
-        getSession: () => ok({data: {session: {user: {id: 'test-user', email: 'test@example.com'}}}}),
-        signOut: () => ok({}),
+        onAuthStateChange: fn => (window.__cloud.onAuth = fn),
+        getSession: () => ok({data: {session: {user: me()}}}),
+        signInWithPassword: ({email}) => {
+          const user = email === TEST.email ? TEST : {id: email.split('@')[0], email};
+          sessionStorage.setItem('fake-user', JSON.stringify(user));
+          tell('SIGNED_IN', {user});
+          return ok({data: {user}});
+        },
+        signOut: () => {
+          tell('SIGNED_OUT', null);
+          return ok({});
+        },
         resetPasswordForEmail: () => ok({})
       },
       from: () => {
@@ -169,15 +193,27 @@ function fakeSupabase(rows) {
   };
 }
 
+// web requests no stand-in below answers: blocked and noted here, and run.js fails if there are any
+const unfaked = [];
+
+/* The script the stand-in serves in place of the Supabase library. */
+const fakeLibrary = rows => `(${fakeSupabase.toString()})(${JSON.stringify(rows)});`;
+
 async function useFakes(page, {goalType = 'recomp', today}) {
   const rows = seedRows(goalType, today);
-  await page.route(/supabase-js/, r =>
-    r.fulfill({contentType: 'text/javascript', body: `(${fakeSupabase.toString()})(${JSON.stringify(rows)});`})
+  // first, so it only gets what the later (more specific) routes don't match
+  await page.route(/^https?:/, r => {
+    unfaked.push(r.request().url());
+    return r.abort();
+  });
+  await page.route(SITE + '**', r =>
+    r.fulfill({path: path.join(__dirname, '..', new URL(r.request().url()).pathname)})
   );
+  await page.route(/supabase-js/, r => r.fulfill({contentType: 'text/javascript', body: fakeLibrary(rows)}));
   await page.route(/fonts\.googleapis|fonts\.gstatic|openfoodfacts|cdn\.jsdelivr/, r =>
     /supabase-js/.test(r.request().url()) ? r.fallback() : r.abort()
   );
   return rows;
 }
 
-module.exports = {useFakes, seedRows};
+module.exports = {useFakes, seedRows, fakeLibrary, SITE, APP, unfaked};

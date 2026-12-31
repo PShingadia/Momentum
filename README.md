@@ -14,10 +14,10 @@ units and goal (Lose weight, Maintain, Build muscle & stay lean, Build muscle / 
 | --- | --- |
 | `index.html` | Every screen's markup, and the script load order at the bottom. |
 | `styles.css` | All styling (dark theme, cards, forms, charts). |
-| `sw.js` | Service worker: opens without signal, fetches updates. **Bump `SHELL` on every change**; list new files in `CORE`. |
+| `sw.js` | Service worker: opens without signal, fetches updates. **Bump `SHELL` on every change**; list new files in `CORE`. `LIBRARY` is the Supabase library: same address as in `index.html`, change both together. |
 | `manifest.webmanifest`, `*.png` | Home-screen name and icons. |
 | `config.js` | The Supabase project address and public key (data is protected by sign-in and row security). |
-| `db.js` | Data layer: a local copy on the phone, synced to Supabase table `docs` (user_id, col, id, data); writes queue offline; the change history behind Undo. |
+| `db.js` | Data layer: a local copy on the phone, synced to Supabase table `docs` (user_id, col, id, data); writes queue offline, one queue per account; the change history behind Undo. |
 | `foodsearch.js` | Open Food Facts search and barcode scanning. |
 | `commonfoods.js` | Everyday UK foods with typical portions. |
 | `js/errors.js` | Catches anything that breaks and keeps it for ⚙ › App problems (loaded first). |
@@ -32,7 +32,8 @@ units and goal (Lose weight, Maintain, Build muscle & stay lean, Build muscle / 
 | `js/progress.js` | Progress › Body & weight: weigh-ins and body readings, verdict, charts (personal scales), waist graph, All readings. |
 | `js/insights.js` | Progress › Food Insights: daily averages, Each day vs target, target vs actual, macro split, by meal, by food type, where macros came from. |
 | `js/goals.js` | Goals and suggested targets, away dates and trip foods, account, and how full the phone's storage is (`phoneStore`; Today flags it at half full). |
-| `js/coach.js` | The AI coach (via the Supabase function `coach`): its summary, check-in, chat, photos, suggested actions, the Coach tab. |
+| `js/assess.js` | The assessment the coach uses: food for the week, last 7 and 28 days and month (finished days only), weight, training, what each conclusion rests on, and what changed since the last one. Versioned (`ASSESS_VERSION`), same data = same id. |
+| `js/coach.js` | The AI coach (via the Supabase function `coach`): its summary, check-in, chat, photos, suggested actions, the Coach tab. The conversation sheet is built once and updated in place (`renderCoachSheet`); only its messages scroll, and only its header drags it closed. |
 | `js/voice.js` | Coach replies read aloud and talk mode (the phone's own speech features). |
 | `js/fold.js` | Folds any card to one line and remembers it on the phone (`data-fold-sum` sets the folded line); a card stays open while you edit in it. |
 | `js/tips.js` | One-time tips for easy-to-miss things, one at a time per tab, in a bar above the tab bar (add a tip in `TIPS`). |
@@ -42,7 +43,7 @@ The scripts are plain JavaScript sharing one global scope, with no build step.
 
 ## Where to look, by what's on screen
 
-- **Coach tab:** `js/coach.js` (check-in, chat), `js/voice.js` (Listen, Talk), `js/main.js` (Good morning panel).
+- **Coach tab:** `js/coach.js` (check-in, chat), `js/assess.js` (the figures and conclusions it's given), `js/voice.js` (Listen, Talk), `js/main.js` (Good morning panel).
 - **Today tab:** `js/today.js` (hero, checklist, coaching flags, This week / month / year so far).
 - **Food tab:** `js/food.js` (log and form), `js/findfood.js` (Find a food, paste a list), `js/gestures.js` (swipes),
   `js/calendar.js` (tap the day for a calendar); Saved meals in `js/meals.js`. Schedules and their history are in `js/core.js` (`foodOn`, `mealOn`, `runsOn`).
@@ -79,7 +80,8 @@ The scripts are plain JavaScript sharing one global scope, with no build step.
 
 Run the checks: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` (about a minute). They open the
 real app in a headless browser at phone size with a stand-in Supabase and made-up data (`tests/fakes.js`, never a
-real account) and check what a person would see and do: every tab for all five goals, adding, editing, moving and
+real account), check `db.js` alone with two made-up accounts (`tests/sync.js`), and check what a person would see and
+do: every tab for all five goals, adding, editing, moving and
 deleting food (with Undo), saved meals, goals for all five types, the coach (a stand-in reply), folding, All
 readings, Food Insights totals, exercise, the calendar, tips, a 320 px phone, and battery use (no endless
 animations, no polling, nothing at all while the app is hidden, every repeating timer pauses when hidden).

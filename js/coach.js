@@ -3,7 +3,20 @@
    The app's scripts share one global scope; load order is set in index.html (core first, main last). */
 'use strict';
 // ---------- AI COACH (Claude, via the Supabase "coach" function) ----------
-var COACH = {busy: false, usage: null, error: null, overlay: null, shown: 0}; // shown: messages drawn last time (renderCoachSheet)
+/* The coach's state. For the open conversation (renderCoachSheet): last, the newest message drawn; waiting, whether the
+   dots were drawn; atEnd, whether it was scrolled to the very end; unread, a reply that came while reading earlier
+   ones; place, where he was reading when it was closed. */
+var COACH = {
+  busy: false,
+  usage: null,
+  error: null,
+  overlay: null,
+  last: '',
+  waiting: false,
+  atEnd: true,
+  unread: false,
+  place: null
+};
 /* One session as the coach reads it: name, minutes, active calories, miles, and where it came from, so it can
    tell a real walk from Milestone (which takes the planned one's place) from a plan, and never logs one twice. */
 function sessionForCoach(s) {
@@ -30,10 +43,26 @@ function sessionForCoach(s) {
 }
 var COACH_SESSION_RULES =
   'How sessions count: a planned session is the plan for today and later. A logged session with the same name takes its place (Milestone logs walks and rides this way, with the real miles and calories). Once a day has passed, an unlogged planned session does not count yet: it is listed in that day’s planned_not_confirmed, waiting for him to answer “Did you do it?”. Such a day is NOT a rest day: say the session was planned but isn’t confirmed, and ask whether he did it. Before proposing log_session, check that day’s sessions: never log one that is already there, and never log a walk or ride on a day Milestone already logged one unless he says it was a second, separate one. Calories are active calories; each day’s target already includes the exercise share set in his goals.';
-/* The week's calories for the coach: the same figures as This week so far (calBalance in core.js). */
-function coachWeek(t) {
-  var b = calBalance(startOfWeek(t), addDays(startOfWeek(t), 6), t);
+/* How the coach must use the assessment (assess.js). It goes with every request, so it holds whatever the function's own
+   instructions say. */
+var COACH_ASSESSMENT_RULES =
+  'assessment is the app’s own working-out, and the only source for how things are going. Quote its figures, dates and day counts as they are. Never add up or average last_28_days or foods_last7 yourself: they are rounded, and only for looking up one day or one food. ' +
+  'The goal is assessment.goal, even if other instructions assume a different one. Say which period a figure is for (week_to_date, last_7_days, last_28_days or month_to_date) and never mix them; if calories_by_period_differ is filled in, say plainly that they differ. ' +
+  'A day with nothing logged is unknown, not zero. not_enough_data means say there isn’t enough to tell; don’t guess, and don’t invent a baseline or a reason. ' +
+  'Today isn’t over: today’s food and the so-far totals, which include it, are only for planning the rest of the day or week. ' +
+  'For each conclusion, change says what is new since compared_with. same or kept: don’t present it as news, and don’t change your advice because of it. changed: give the reason in why before changing your advice. measured is only what today’s figures alone would give; result is the conclusion. ' +
+  'needs_attention null means it isn’t on plan, or can’t be told, and the app has no rule on whether it matters: state the difference as a fact, and give neither reassurance nor a warning. Say things are on track overall only if overall is on_track; differs_from_plan and partly_known are not, and overall_why says which conclusions are behind it. ' +
+  'Keep what was recorded apart from your suggestions. Don’t suggest changing targets from one day, one period, or a conclusion that is kept or not_enough_data; if a change might help, explain why and leave the choice to the user. ' +
+  'app_analysis is what the app’s screens show; where it and the assessment differ, the assessment stands, so explain the difference in dates or rules. ' +
+  'If this summary doesn’t finish with "end":"complete", part of it was cut off: say you can’t see everything.';
+/* Calories for the week or month so far, today included: the same figures as This week or This month so far
+   (calBalance in core.js), so the coach and the screen agree. */
+function coachSoFar(start, end, t) {
+  var b = calBalance(start, end, t);
   return {
+    from: start,
+    to: t,
+    rule: 'every day with any food logged, today included',
     days_logged: b.logged,
     eaten_kcal: Math.round(b.eat),
     target_kcal: Math.round(b.tgt),
@@ -41,6 +70,9 @@ function coachWeek(t) {
     on_track: b.on,
     aim_kcal_a_day_for_rest_of_week: b.aim ? Math.round(b.aim) : null
   };
+}
+function endOfMonth(d) {
+  return addDays(addDays(d.slice(0, 8) + '28', 4).slice(0, 8) + '01', -1);
 }
 /* The weight milestones for the coach (weightMilestones in core.js): each step, reached or its estimated date. */
 function coachMilestones() {
@@ -57,26 +89,41 @@ function coachLimit() {
 function coachDoc(id) {
   return (state.coach && state.coach[id]) || null;
 }
-function coachSummary() {
+/* The check-in he has already read today, for the chat, and whether it used the same assessment as now. */
+function todaysCheckin(m) {
+  var ci = coachDoc('checkin');
+  if (!ci || ci.date !== m.as_of || !ci.text) return null;
+  var id = (ci.assessment || {}).id || null;
+  return {text: ci.text, assessment_id: id, same_assessment_as_now: id === m.id};
+}
+/* Everything the coach is told: `m` is the assessment (assess.js). The parts that matter most come first, in case the
+   function shortens it, and the long lists run from the newest day back. */
+function coachSummary(m) {
+  m = m || assess().result;
   var t = todayStr(),
     g = state.goals || {},
     r1 = function (v) {
       return Math.round(num(v));
     };
   var days = [];
-  for (var i = 27; i >= 0; i--) {
+  for (var i = 0; i < 28; i++) {
     var d = addDays(t, -i),
       tot = dayTotalsFor(d),
       tg = dayTargetsFor(d),
       ss = sessionsOn(d);
-    if (!tot.n && !ss.length && !state.weighins[d]) continue;
+    if (!tot.n && !ss.length && !unconfirmedOn(d).length) {
+      days.push({date: d, nothing_logged: true, away: isAway(d)});
+      continue;
+    }
+    // no food logged: null, not 0
     days.push({
       date: d,
       day: DAY_KEYS[weekdayMon0(d)],
-      kcal: r1(tot.cal),
-      protein: r1(tot.p),
-      carbs: r1(tot.c),
-      fat: r1(tot.f),
+      kcal: tot.n ? r1(tot.cal) : null,
+      protein: tot.n ? r1(tot.p) : null,
+      carbs: tot.n ? r1(tot.c) : null,
+      fat: tot.n ? r1(tot.f) : null,
+      food_logged: d === t ? 'day not over' : dayLogged(tot),
       items_logged: tot.n,
       target: {kcal: r1(tg.cal), protein: r1(tg.p), carbs: r1(tg.c), fat: r1(tg.f)},
       rest_day: !!tg.rest,
@@ -88,7 +135,7 @@ function coachSummary() {
     });
   }
   var foods = [];
-  for (var j = 6; j >= 0; j--) {
+  for (var j = 0; j < 7; j++) {
     var dd = addDays(t, -j);
     foodOn(dd).forEach(function (f) {
       foods.push({
@@ -108,6 +155,7 @@ function coachSummary() {
       return d >= addDays(t, -56);
     })
     .sort()
+    .reverse()
     .map(function (d) {
       var w = state.weighins[d],
         o = {date: d};
@@ -145,6 +193,11 @@ function coachSummary() {
   });
   return {
     today: t,
+    assessment_rules: COACH_ASSESSMENT_RULES,
+    assessment: m,
+    todays_checkin: todaysCheckin(m),
+    week_so_far: coachSoFar(startOfWeek(t), addDays(startOfWeek(t), 6), t),
+    month_so_far: coachSoFar(t.slice(0, 8) + '01', endOfMonth(t), t),
     note: 'Weights are stored in kg and waist in cm; show them in goals.units / goals.waistUnit.',
     how_sessions_count: COACH_SESSION_RULES,
     goals: {
@@ -168,22 +221,18 @@ function coachSummary() {
       notes: g.notes || ''
     },
     rules:
-      'Rest days: target 200 kcal (50 g carbs) lower. Training week runs Saturday to Friday. Judge calories on the week so far (week_so_far), not one day: a day over then a day under is on track.',
+      'Rest days: target 200 kcal (50 g carbs) lower. Training week runs Saturday to Friday. Judge calories on a period, not one day: a day over then a day under is on track.',
     routine: routine,
     routine_details: Object.keys(plan.details || {}).reduce(function (o, k) {
       o[k] = planDetails(k); // calories by the current formula, as the app shows them
       return o;
     }, {}),
     next_7_days: next7,
-    last_28_days: days,
-    foods_last7: foods,
-    weighins_last_56_days: weighins,
     trend: {
       current_weight_kg: +currentWeight().toFixed(2),
       weekly_rate_kg: rr ? +rr.rate.toFixed(2) : null,
       basis: rr ? rr.basis : 'not enough weigh-ins yet'
     },
-    week_so_far: coachWeek(t),
     milestones: coachMilestones(),
     overload_answers: Object.keys(state.checkins)
       .sort()
@@ -210,44 +259,138 @@ function coachSummary() {
           return it.description + ' (' + it.meal + ', ' + it.calories + ' kcal)';
         })
       };
-    })
+    }),
+    weighins_last_56_days: weighins,
+    last_28_days: days,
+    foods_last7: foods,
+    end: 'complete'
   };
 }
-function coachCall(body) {
-  if (!Store.client || !Store.client.functions)
-    return Promise.reject({message: 'Not connected. Check your signal and try again.'});
-  body.summary = coachSummary();
-  body.limit = coachLimit();
-  body.today = todayStr();
-  return Store.client.functions.invoke('coach', {body: body}).then(function (res) {
-    if (!res.error) {
-      COACH.error = null;
-      if (res.data && res.data.kind === 'message')
-        COACH.usage = {date: todayStr(), used: res.data.used, limit: res.data.limit};
-      return res.data;
-    }
-    var ctx = res.error.context;
-    var parse =
-      ctx && typeof ctx.json === 'function'
-        ? ctx.json().catch(function () {
-            return {};
-          })
-        : Promise.resolve({});
-    return parse.then(function (j) {
-      var e = {
-        code: j.error || 'error',
+/* Whether a reply has any words in it: one that's missing, empty or only spaces is no answer. */
+function saysSomething(r) {
+  return !!String((r && r.text) || '').trim();
+}
+/* The rules in assess.js this file was written for. Raise it with ASSESS_VERSION (the tests check they match). */
+var COACH_ASSESS_VERSION = 2;
+function assessReady() {
+  return typeof assess === 'function' && ASSESS_VERSION === COACH_ASSESS_VERSION;
+}
+/* assess.js can be missing, or another version, if the signal dropped halfway through an update: fetches it again.
+   Without the right one the coach isn't asked at all, so nothing is guessed or worked out by other rules. If the
+   connection stalls it gives up after ASSESS_WAIT; should the file turn up later, it's simply there for the next try. */
+var ASSESS_WAIT = 15000; // milliseconds
+function loadAssess() {
+  return new Promise(function (resolve, reject) {
+    var s = document.createElement('script'),
+      timer = setTimeout(done, ASSESS_WAIT);
+    s.src = 'js/assess.js';
+    s.onload = s.onerror = done;
+    document.head.appendChild(s);
+    function done() {
+      if (!timer) return; // already settled
+      clearTimeout(timer);
+      timer = null;
+      s.onload = s.onerror = null;
+      s.remove();
+      if (assessReady()) return resolve();
+      reject({
+        code: 'update',
+        again: true,
+        unsent: true,
         message:
-          j.message || 'The coach isn’t reachable yet. If you haven’t finished the coach setup, see COACH-SETUP.md.'
-      };
-      if (!j.error && ctx && ctx.status === 404) {
-        e.code = 'not_configured';
-        e.message = 'The coach isn’t set up yet (the “coach” function isn’t in Supabase). See COACH-SETUP.md.';
-      }
-      if (j.error === 'limit' && j.limit) COACH.usage = {date: todayStr(), used: j.limit, limit: j.limit};
-      COACH.error = e;
+          'Part of the app’s update hasn’t downloaded, so the coach can’t answer yet. Check your signal and try again. If it still doesn’t work, close the app and open it again.'
+      });
+    }
+  });
+}
+/* Who is signed in here (null if nobody). Everything the coach is asked, and every answer, belongs to the account that
+   asked: each step after a wait checks it's still this one, and otherwise stops without sending, showing or saving. */
+function coachOwner() {
+  return (Store.user && Store.user.id) || null;
+}
+/* For a step that finds another account signed in, or nobody. */
+function ownerLeft() {
+  return {message: 'You’re no longer signed in here.'};
+}
+/* The sign-in key the question goes with, if it's this account's. Another tab can sign in as someone else before this page
+   hears of it, and the library would then use theirs, so the key that was checked is the very one sent. */
+function coachKey(owner) {
+  function check(r) {
+    var s = r && r.data && r.data.session;
+    if (s && s.user && s.user.id === owner) return s.access_token;
+    throw {
+      unsent: true,
+      again: true,
+      message:
+        'Couldn’t confirm your sign-in, so nothing was sent. Check your signal and try again, or close the app and open it again.'
+    };
+  }
+  return Store.client.auth.getSession().then(check, check);
+}
+/* Asks the coach, once everything it needs is there. */
+function coachCall(body) {
+  var owner = coachOwner();
+  if (!owner) return Promise.reject(ownerLeft());
+  if (!Store.client || !Store.client.functions)
+    return Promise.reject({unsent: true, message: 'Not connected. Check your signal and try again.'});
+  return (assessReady() ? Promise.resolve() : loadAssess())
+    .then(function () {
+      return coachKey(owner);
+    })
+    .then(function (key) {
+      if (coachOwner() !== owner) throw ownerLeft();
+      return askCoach(body, key, owner);
+    })
+    .catch(function (e) {
+      if (coachOwner() !== owner) throw ownerLeft();
+      if (e.unsent) COACH.error = e; // so the check-in can say why
       throw e;
     });
-  });
+}
+/* Sends the question. The reply comes back with the assessment it was given (id, day and one line on what it rests on),
+   to be kept with the check-in or message. */
+function askCoach(body, key, owner) {
+  var a = assess();
+  body.summary = coachSummary(a.result);
+  body.limit = coachLimit();
+  body.today = todayStr();
+  return Store.client.functions
+    .invoke('coach', {body: body, headers: {Authorization: 'Bearer ' + key}})
+    .then(function (res) {
+      if (coachOwner() !== owner) throw ownerLeft();
+      if (!res.error) {
+        COACH.error = null;
+        if (res.data && res.data.kind === 'message')
+          COACH.usage = {date: todayStr(), used: res.data.used, limit: res.data.limit};
+        if (!res.data) return res.data;
+        if (saysSomething(res.data)) rememberAssessment(a); // a blank reply told him nothing
+        return Object.assign({}, res.data, {
+          assessment: {id: a.result.id, as_of: a.result.as_of, basis: assessmentBasis(a.result)}
+        });
+      }
+      var ctx = res.error.context;
+      var parse =
+        ctx && typeof ctx.json === 'function'
+          ? ctx.json().catch(function () {
+              return {};
+            })
+          : Promise.resolve({});
+      return parse.then(function (j) {
+        if (coachOwner() !== owner) throw ownerLeft();
+        var e = {
+          code: j.error || 'error',
+          message:
+            j.message || 'The coach isn’t reachable yet. If you haven’t finished the coach setup, see COACH-SETUP.md.'
+        };
+        if (!j.error && ctx && ctx.status === 404) {
+          e.code = 'not_configured';
+          e.message = 'The coach isn’t set up yet (the “coach” function isn’t in Supabase). See COACH-SETUP.md.';
+        }
+        if (j.error === 'limit' && j.limit) COACH.usage = {date: todayStr(), used: j.limit, limit: j.limit};
+        COACH.error = e;
+        throw e;
+      });
+    });
 }
 function coachFormat(text) {
   return escapeHtml(text)
@@ -763,7 +906,7 @@ function renderCoachTab() {
               m.role +
               '">' +
               (m.photo ? '<div class="cb-photo">📷 Photo</div>' : '') +
-              coachFormat(String(m.text || '').slice(0, 500)) +
+              coachFormat(shortened(m.text || '', 500, '…')) +
               '</div>'
             );
           })
@@ -787,6 +930,7 @@ function buildCoachCardHtml() {
       '<div class="cb-text">' +
       coachFormat(ci.text) +
       '</div>' +
+      (ci.assessment ? '<p class="hint cb-basis">Based on ' + escapeHtml(ci.assessment.basis) + '.</p>' : '') +
       speakBtn('c') +
       actionsHtml(ci.actions, ci.applied, 'c');
   else if (COACH.busy === 'checkin')
@@ -813,104 +957,218 @@ function saveChat(msgs) {
   DB.doc('coach/chat').set({messages: msgs.slice(-40), updatedAt: new Date().toISOString()});
 }
 function openCoach() {
-  if (!COACH.overlay) {
-    COACH.overlay = document.createElement('div');
-    COACH.overlay.className = 'overlay';
-    document.body.appendChild(COACH.overlay);
-    COACH.overlay.addEventListener('click', function (e) {
-      if (e.target === COACH.overlay || e.target.closest('[data-close]')) {
-        COACH.overlay.hidden = true;
-        endConversation();
-      }
-    });
-  }
+  if (!COACH.overlay) buildCoachSheet();
+  var opening = COACH.overlay.hidden;
   COACH.overlay.hidden = false;
-  renderCoachSheet(true);
+  fitCoach();
+  renderCoachSheet(opening);
+  if (!('ontouchstart' in window)) $('coach-input').focus();
 }
-function renderCoachSheet(focus) {
-  if (!COACH.overlay || COACH.overlay.hidden) return;
-  var msgs = chatMessages(),
-    keep = $('coach-input') ? $('coach-input').value : '',
-    oldList = $('coach-list'),
-    oldTop = oldList ? oldList.scrollTop : 0,
-    shown = msgs.length + (COACH.busy ? 1 : 0);
-  COACH.overlay.innerHTML =
+function closeCoach() {
+  COACH.place = coachPlace();
+  COACH.overlay.hidden = true;
+  endConversation();
+}
+/* The conversation sheet, built once and then updated in place (renderCoachSheet), so a redraw, say after a sync,
+   never takes away the keyboard, the draft or selected text. */
+function buildCoachSheet() {
+  var ov = document.createElement('div');
+  COACH.overlay = ov;
+  ov.className = 'overlay coach-ov';
+  ov.hidden = true;
+  ov.innerHTML =
     '<div class="sheet coach-sheet" role="dialog" aria-modal="true" aria-label="Your coach"><div class="sheet-head"><h2>Your coach</h2><button type="button" class="sheet-close" data-close aria-label="Close">×</button></div>' +
-    '<div class="cb-list" id="coach-list">' +
-    (msgs.length
-      ? msgs
-          .map(function (m, i) {
-            return (
-              '<div class="cb-msg ' +
-              m.role +
-              (m.error ? ' err' : '') +
-              '">' +
-              (m.photo ? '<div class="cb-photo">📷 Photo</div>' : '') +
-              coachFormat(m.text || '') +
-              (m.role === 'assistant' && !m.error
-                ? speakBtn('m' + i) + actionsHtml(m.actions, m.applied, 'm' + i)
-                : '') +
-              '</div>'
-            );
-          })
-          .join('')
-      : '<p class="hint">Ask anything about your training, food or progress. For example: “It’s raining Friday, when should I ride?”, “Why isn’t my waist moving?” or “Plan tomorrow’s food.” You can also send an MFP screenshot or a photo of your plate.</p>') +
-    (COACH.busy
-      ? '<div class="cb-msg assistant"><div class="typing"><span></span><span></span><span></span></div></div>'
-      : '') +
-    '</div>' +
-    '<div class="conv-bar"><button type="button" class="btn conv-talk' +
-    (CONV.on ? ' on' : '') +
-    '" id="coach-talk">' +
-    (CONV.on ? '■ End' : '🎙 Talk') +
-    '</button>' +
-    (CONV.on ? '<button type="button" class="btn" id="conv-reply">🎙 Reply</button>' : '') +
-    '<span class="hint" id="conv-status"' +
-    (CONV.status ? '' : ' hidden') +
-    '>' +
-    escapeHtml(CONV.status) +
-    '</span></div>' +
+    '<div class="cb-view"><div class="cb-list" id="coach-list" role="log" aria-label="Conversation" tabindex="0"></div>' +
+    '<button type="button" class="btn small cb-latest" id="coach-latest" hidden></button></div>' +
+    '<div class="conv-bar"><button type="button" class="btn conv-talk" id="coach-talk">🎙 Talk</button>' +
+    '<button type="button" class="btn" id="conv-reply" hidden>🎙 Reply</button>' +
+    '<span class="hint" id="conv-status" hidden></span></div>' +
     '<form id="coach-form" class="coach-form"><button type="button" class="btn icon" data-coach-photo aria-label="Send a photo">📷</button>' +
-    '<textarea id="coach-input" rows="1" placeholder="Message your coach" ' +
-    (COACH.busy ? 'disabled' : '') +
-    '></textarea>' +
-    '<button type="submit" class="btn primary" ' +
-    (COACH.busy ? 'disabled' : '') +
-    '>Send</button></form><p class="hint" style="margin:6px 0 0">' +
-    coachUsageText() +
-    ' · Replies can be wrong; not medical advice.</p></div>';
-  if ($('coach-input')) $('coach-input').value = keep;
-  /* Where the conversation opens: on opening, or when a message arrives, at the start of the newest reply (a long
-     reply is read from its top, not cut off), or at the bottom while waiting or after his own message; otherwise
-     (a redraw, say after tapping an action) it stays where he was reading. */
-  var list = $('coach-list');
-  if (list) {
-    if (!focus && shown === COACH.shown) list.scrollTop = oldTop;
-    else {
-      var all = list.querySelectorAll('.cb-msg'),
-        last = all[all.length - 1];
-      list.scrollTop = list.scrollHeight;
-      if (last && last.classList.contains('assistant') && !COACH.busy)
-        list.scrollTop += last.getBoundingClientRect().top - list.getBoundingClientRect().top - 8;
-    }
+    '<textarea id="coach-input" rows="1" placeholder="Message your coach"></textarea>' +
+    '<button type="submit" class="btn primary">Send</button></form><p class="hint coach-foot" id="coach-foot"></p></div>';
+  document.body.appendChild(ov);
+  ov.addEventListener('click', function (e) {
+    if (e.target === ov || e.target.closest('[data-close]')) closeCoach();
+    else if (e.target.closest('#coach-latest')) showLatest();
+  });
+  $('coach-list').addEventListener('scroll', noteCoachPlace, {passive: true});
+  // resting on the last line, it stays there when the list gets shorter (the keyboard, or Talk's messages)
+  new ResizeObserver(function () {
+    if (COACH.atEnd) $('coach-list').scrollTop = $('coach-list').scrollHeight;
+  }).observe($('coach-list'));
+  if (window.visualViewport) {
+    visualViewport.addEventListener('resize', fitCoach);
+    visualViewport.addEventListener('scroll', fitCoach);
   }
-  COACH.shown = shown;
-  if (focus && $('coach-input') && !('ontouchstart' in window)) $('coach-input').focus();
+}
+/* Keeps the sheet in the part of the screen the keyboard leaves free: an iPhone lays the keyboard over the page
+   without resizing it. Only while the coach is open, and not when zoomed in. */
+function fitCoach() {
+  var v = window.visualViewport,
+    ov = COACH.overlay;
+  if (!v || ov.hidden || v.scale > 1.01) return;
+  var keyboard = window.innerHeight - v.height > 120;
+  ov.classList.toggle('kb', keyboard);
+  ov.style.height = keyboard ? v.height + 'px' : '';
+  ov.style.top = keyboard ? v.offsetTop + 'px' : '';
+}
+/* The messages as {key, cls, html}, in order; the key stays with a message when older ones drop off (saveChat). */
+function coachItems() {
+  var used = {},
+    items = chatMessages().map(function (m, i) {
+      var key = m.role + (m.at || i);
+      if (used[key]) key += '#' + i;
+      used[key] = 1;
+      return {
+        key: key,
+        cls: 'cb-msg ' + m.role + (m.error ? ' err' : ''),
+        html:
+          (m.photo ? '<div class="cb-photo">📷 Photo</div>' : '') +
+          coachFormat(m.text || '') +
+          (m.role === 'assistant' && !m.error ? speakBtn('m' + i) + actionsHtml(m.actions, m.applied, 'm' + i) : '')
+      };
+    });
+  if (!items.length)
+    items.push({
+      key: 'empty',
+      cls: 'hint',
+      html: 'Ask anything about your training, food or progress. For example: “It’s raining Friday, when should I ride?”, “Why isn’t my waist moving?” or “Plan tomorrow’s food.” You can also send an MFP screenshot or a photo of your plate.'
+    });
+  if (COACH.busy)
+    items.push({
+      key: 'typing',
+      cls: 'cb-msg assistant',
+      html: '<div class="typing" role="status" aria-label="Your coach is thinking"><span></span><span></span><span></span></div>'
+    });
+  return items;
+}
+/* Makes the list show these items, touching only what changed; a meal picked on a card is kept. */
+function drawItems(list, items) {
+  var keys = {},
+    have = {};
+  items.forEach(function (it) {
+    keys[it.key] = 1;
+  });
+  [].slice.call(list.children).forEach(function (el) {
+    if (keys[el.dataset.key]) have[el.dataset.key] = el;
+    else el.remove();
+  });
+  items.forEach(function (it, i) {
+    var el = have[it.key] || document.createElement('div');
+    el.dataset.key = it.key;
+    if (el.className !== it.cls) el.className = it.cls;
+    if (el.drawn !== it.html) {
+      var meals = [].map.call(el.querySelectorAll('[data-coach-meal]'), function (s) {
+        return s.value;
+      });
+      el.innerHTML = el.drawn = it.html;
+      [].forEach.call(el.querySelectorAll('[data-coach-meal]'), function (s, k) {
+        if (meals[k] != null) s.value = meals[k];
+      });
+    }
+    if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null);
+  });
+}
+/* Where he is in the conversation: whether the newest message is in view (so he's following it), and the message at the
+   top with how far it is from the top, to come back to. */
+function coachPlace() {
+  var list = $('coach-list'),
+    box = list.getBoundingClientRect(),
+    all = [].slice.call(list.children),
+    last = all[all.length - 1],
+    first = all.filter(function (el) {
+      return el.getBoundingClientRect().bottom > box.top + 1;
+    })[0];
+  return {
+    following: !last || last.getBoundingClientRect().top < box.bottom - 4,
+    key: first && first.dataset.key,
+    top: first ? first.getBoundingClientRect().top - box.top : 0
+  };
+}
+/* Scrolls so that this message is `top` px below the top of the list. */
+function putAt(el, top) {
+  var list = $('coach-list');
+  list.scrollTop += el.getBoundingClientRect().top - list.getBoundingClientRect().top - top;
+}
+/* The newest message from its first line (a long reply is read from its top); a short one lands at the very end. */
+function showLatest() {
+  var last = $('coach-list').lastElementChild;
+  if (last) putAt(last, 8);
+  noteCoachPlace();
+}
+/* After any scroll: Jump to latest shows whenever the newest message is out of view. */
+function noteCoachPlace() {
+  var list = $('coach-list'),
+    jump = $('coach-latest'),
+    following = coachPlace().following;
+  COACH.atEnd = list.scrollHeight - list.clientHeight - list.scrollTop < 4;
+  if (following) COACH.unread = false;
+  jump.hidden = following;
+  jump.textContent = COACH.unread ? 'New reply ↓' : 'Jump to latest ↓';
+}
+/* Brings the open conversation up to date. It goes to the newest message on opening, after his own message, and when a
+   reply comes while he's following; otherwise it stays exactly where he's reading. */
+function renderCoachSheet(opening) {
+  if (!COACH.overlay || COACH.overlay.hidden) return;
+  var list = $('coach-list'),
+    msgs = chatMessages(),
+    items = coachItems(),
+    place = opening ? COACH.place : coachPlace(),
+    newest = msgs.length ? items[msgs.length - 1].key : '',
+    arrived = newest !== COACH.last,
+    sent = !!COACH.busy && !COACH.waiting,
+    his = arrived && msgs.length > 0 && msgs[msgs.length - 1].role === 'user';
+  $('coach-input').disabled = $('coach-form').querySelector('[type="submit"]').disabled = !!COACH.busy;
+  $('coach-foot').textContent = coachUsageText() + ' · Replies can be wrong; not medical advice.';
+  setConvStatus(CONV.status);
+  drawItems(list, items);
+  COACH.last = newest;
+  COACH.waiting = !!COACH.busy;
+  var at =
+    place &&
+    items.findIndex(function (it) {
+      return it.key === place.key;
+    });
+  if (!place || his || ((arrived || sent) && place.following)) showLatest();
+  else {
+    if (at >= 0) putAt(list.children[at], place.top);
+    if (arrived) COACH.unread = true;
+    noteCoachPlace();
+  }
+}
+/* Notes that a question never left the phone, so it isn't sent as something already asked when he tries again. It stays
+   in the conversation. Only for failures before sending: after that, the coach may have seen it. */
+function markUnsent(asked) {
+  var msgs = chatMessages().slice();
+  for (var i = msgs.length - 1; i >= 0; i--) {
+    var m = msgs[i];
+    if (m.role !== 'user' || m.at !== asked.at || m.text !== asked.text) continue;
+    msgs[i] = Object.assign({}, m, {unsent: true});
+    saveChat(msgs);
+    return;
+  }
+}
+var COACH_MESSAGE_MAX = 2000; // characters the coach function keeps of each earlier message
+/* Text cut to `max` characters with `mark` where it was cut, so nothing is left out unsaid. */
+function shortened(text, max, mark) {
+  return text.length <= max ? text : text.slice(0, max - mark.length) + mark;
 }
 function sendToCoach(mode, text, image) {
-  if (COACH.busy) return;
+  var owner = coachOwner();
+  if (COACH.busy || !owner) return;
   var msgs = chatMessages().slice(),
     history = msgs
       .filter(function (m) {
-        return !m.error;
+        return !m.error && !m.unsent;
       })
       .map(function (m) {
         // photos aren't re-sent, so tell the coach what it read from them and what was applied
-        var t =
-          (m.photo ? '[I sent a photo here; it is not re-sent now. Trust what you read from it below.] ' : '') +
-          (m.text || '');
+        var acts = '',
+          t =
+            (m.photo ? '[I sent a photo here; it is not re-sent now. Trust what you read from it below.] ' : '') +
+            (m.text || '');
         if (m.role === 'assistant' && m.actions && m.actions.length)
-          t +=
+          acts =
             '\n[Your proposed actions from that reply: ' +
             m.actions
               .map(function (a, i) {
@@ -943,14 +1201,24 @@ function sendToCoach(mode, text, image) {
               })
               .join(' | ') +
             ']';
-        return {role: m.role, text: t};
+        // the function keeps the first 2,000 characters of each message: shorten the words, never what was applied
+        return {
+          role: m.role,
+          text: shortened(
+            shortened(t, Math.max(200, COACH_MESSAGE_MAX - acts.length), ' [… the rest of this message was left out]') +
+              acts,
+            COACH_MESSAGE_MAX,
+            ' [… the rest of these actions was left out]'
+          )
+        };
       });
-  msgs.push({
+  var asked = {
     role: 'user',
     text: text || (image ? 'Please read this photo.' : ''),
     photo: !!image,
     at: new Date().toISOString()
-  });
+  };
+  msgs.push(asked);
   saveChat(msgs);
   COACH.busy = mode;
   unlockSpeech();
@@ -959,57 +1227,82 @@ function sendToCoach(mode, text, image) {
     Object.assign({mode: mode, text: text, messages: history}, Array.isArray(image) ? {images: image} : {image: image})
   )
     .then(function (r) {
+      if (coachOwner() !== owner) throw ownerLeft();
+      // no words: an error, so nothing it suggests is shown or applied, and he can send it again
+      if (!saysSomething(r))
+        throw {
+          again: true,
+          message: 'The coach’s reply came back empty, so nothing was changed. Please send it again.'
+        };
       var acts = r.actions || [],
         applied = [];
       if (mode === 'photo')
         acts.forEach(function (a, i) {
           if (a.type === 'log_weighin' && applyCoachAction(a)) applied[i] = true;
         });
-      msgs.push({role: 'assistant', text: r.text, actions: acts, applied: applied, at: new Date().toISOString()});
-      var ref = 'm' + (msgs.length - 1);
-      setTimeout(function () {
-        afterCoachReply(r.text, ref);
-      }, 60);
+      return {
+        role: 'assistant',
+        text: r.text,
+        actions: acts,
+        applied: applied,
+        assessment: r.assessment.id,
+        at: new Date().toISOString()
+      };
     })
     .catch(function (e) {
-      msgs.push({
+      if (coachOwner() !== owner) return null;
+      if (e.unsent) markUnsent(asked);
+      if (e.again && !$('coach-input').value) $('coach-input').value = text || ''; // ready to send again
+      return {
         role: 'assistant',
         text: e.message || 'Something went wrong.',
         error: true,
         at: new Date().toISOString()
-      });
+      };
     })
-    .then(function () {
+    .then(function (reply) {
       COACH.busy = false;
-      saveChat(msgs);
+      if (!reply || coachOwner() !== owner) {
+        // the answer isn't this account's: it goes no further
+        if (CONV.on) endConversation();
+        renderCoachSheet();
+        renderToday();
+        return;
+      }
+      saveChat(chatMessages().concat(reply)); // as it is now: a card may have been tapped while waiting
+      var ref = 'm' + (chatMessages().length - 1);
       renderCoachSheet();
       renderToday();
-      var last = msgs[msgs.length - 1];
-      if (CONV.on && last && last.error) {
-        speak(last.text, 'm' + (msgs.length - 1), function () {
+      if (!reply.error)
+        setTimeout(function () {
+          if (coachOwner() === owner) afterCoachReply(reply.text, ref);
+        }, 60);
+      else if (CONV.on)
+        speak(reply.text, ref, function () {
           endConversation();
         });
-      }
     });
 }
 function getCheckin() {
-  if (COACH.busy) return;
+  var owner = coachOwner();
+  if (COACH.busy || !owner) return;
   COACH.busy = 'checkin';
   unlockSpeech();
   renderToday();
   renderCoachTab();
   coachCall({mode: 'checkin'})
     .then(function (r) {
-      if (!r || !r.text || !r.text.trim()) return;
+      if (coachOwner() !== owner || !saysSomething(r)) return;
       if (coachSpeakOn())
         setTimeout(function () {
-          speak(r.text, 'c');
+          if (coachOwner() === owner) speak(r.text, 'c');
         }, 50);
       DB.doc('coach/checkin').set({
         date: todayStr(),
         text: r.text,
         actions: r.actions || [],
         applied: [],
+        assessment: r.assessment,
         at: new Date().toISOString()
       });
     })
@@ -1017,6 +1310,7 @@ function getCheckin() {
     .then(function () {
       COACH.busy = false;
       renderToday();
+      renderCoachTab(); // after a failure too: the reason, and the button to try again
     });
 }
 function readPhoto(file) {
@@ -1053,12 +1347,18 @@ coachFile.addEventListener('change', function () {
   var fs = [].slice.call(coachFile.files || [], 0, 4);
   coachFile.value = '';
   if (!fs.length) return;
+  if (COACH.busy) {
+    showToast('Your coach is still replying. Send the photo again in a moment.');
+    return;
+  }
   var note = $('coach-input') && $('coach-input').value.trim();
-  if ($('coach-input')) $('coach-input').value = '';
-  var forBody = COACH_PHOTO_FOR === 'body';
+  var forBody = COACH_PHOTO_FOR === 'body',
+    owner = coachOwner();
   COACH_PHOTO_FOR = '';
   Promise.all(fs.map(readPhoto))
     .then(function (imgs) {
+      if (coachOwner() !== owner) return; // someone else signed in while it was read
+      if ($('coach-input') && !COACH.busy) $('coach-input').value = '';
       sendToCoach(
         'photo',
         note ||

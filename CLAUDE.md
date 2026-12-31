@@ -42,13 +42,14 @@ Before committing, go through the change and say in the reply that it was done:
     `js/food.js` food log and the Add food form; `js/gestures.js` swipes and pull to refresh; `js/calendar.js` the day and week calendar;
     `js/findfood.js` Find a food and paste a list; `js/meals.js` saved meals and their schedules; `js/exercise.js` exercise log; `js/progress.js` weigh-ins, body charts, readings;
     `js/insights.js` Food Insights;
-    `js/goals.js` goals, away dates, account; `js/coach.js` the AI coach; `js/voice.js` read-aloud and talk mode; `js/fold.js` folding cards (remembered on
+    `js/goals.js` goals, away dates, account; `js/assess.js` the coach's assessment; `js/coach.js` the AI coach; `js/voice.js` read-aloud and talk mode; `js/fold.js` folding cards (remembered on
     the phone; a card can set `data-fold-sum` for its folded line); `js/tips.js` one-time tips; `js/main.js` start-up.
   - `db.js` the data layer: a local copy on the phone synced to his Supabase project (table `docs`: user_id, col,
     id, data). `foodsearch.js` Open Food Facts search and barcodes; `commonfoods.js` everyday UK foods.
-- `sw.js`: **bump `SHELL` (`momentum-shell-vNN`) on every change**, and add any new file to its `CORE` list. It fetches app files with
+- `sw.js`: **bump `SHELL` (`momentum-shell-vNN`) on every change**, and add any new file to its `CORE` list. `LIBRARY`
+  must match the Supabase address in `index.html` (tested): saved at install, so the app opens offline. It fetches app files with
   `cache: 'no-cache'` so a new page never runs with the last version's scripts (9 Dec: Weigh in's arrows did nothing).
-- Tests: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` runs about 175 browser checks with a
+- Tests: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` runs about 560 checks with a
   stand-in Supabase and made-up data (`tests/`, never his account; the app never loads them). Run them before every
   release and add a check for anything new; also look at screenshots at phone width.
 - Battery: Pravin wants the least battery use possible. Nothing may run while the app is hidden: every `setInterval`
@@ -75,11 +76,32 @@ Before committing, go through the change and say in the reply that it was done:
 - Phone storage: the phone copy lives in localStorage (about 5 MB on an iPhone). ⚙ › Account & data shows how full
   it is (`phoneStore` in goals.js), and Today flags it at 50% (`STORE_WARN`): then move `db.js`'s phone copy to
   IndexedDB, as Xpense Trak does. Pravin asked to be told at 50% so it can be fixed in good time.
+- Coach assessment (`js/assess.js`, issue 1): the check-in and chat share one worked-out assessment, so the coach never adds up
+  days itself. Finished days only; nothing logged is unknown, not zero; past targets are worked out from current settings. A
+  result that differs only because the dates moved on, or by a hair, doesn't change the conclusion (`settle`). The id covers
+  the conclusions as told, not just the figures. "On track" needs every conclusion known and on plan (`overallOf`); where no
+  rule says whether a difference matters (under target on Maintain), it says so and stops: Pravin's to decide. Raise
+  `ASSESS_VERSION` and `COACH_ASSESS_VERSION` (coach.js) when a rule changes; without a matching assess.js the coach isn't asked
+  (`loadAssess` fetches it again). What he was last told is kept in `coach/assessment`. It never changes a target.
+- Coach conversation: only the messages (`#coach-list`) scroll and only the header drags it closed (`gestures.js`). The sheet is
+  built once and updated in place, so a sync never takes the draft, keyboard or place; `fitCoach` keeps it above the keyboard.
 - Coach food cards: "Add to" picks the meal before adding (`addFoodExtrasHtml`, `coachActionAt` in coach.js), and
   once added, Add again (asks first). On the Food tab, Move… on a meal's header moves all its logged items to another
   meal with Undo (`moveMealHtml` in food.js); automatic items stay put (Pravin, 8 Dec).
 - Data safety: every delete or overwrite asks first (`confirmDialog`) and can be undone (change history in `db.js`,
   ⚙ › Undo & restore). Keep it that way for anything new.
+
+- Accounts (v72): the queue, sends and fetches belong to one account (`account()` in `db.js`);
+  each waiting change has its own stored key (`opKey`), added and removed but never rewritten, and one tab sends at a
+  time (`oneTabAtATime`), so tabs can't lose each other's changes; list keys
+  only with `storageKeys`, which copes with another tab changing them mid-scan. A browser without Web Locks sends
+  nothing until the person confirms it's the only tab (`maySend`, Sync now);
+  every request checks whose sign-in the library holds and carries that very key (`asOwner`; the coach does the same with
+  `coachKey`), as another tab may have changed it before this page hears;
+  an answer that arrives after a sign-in or sign-out is ignored (`session`), and a different account starts the page
+  afresh (`changeAccount` in main.js). A change the phone can't store is never called saved (`unsaved()`). The old
+  shared `mc-queue` is only added to an account when the person says it's theirs (`claimOldQueue`). Add a check to
+  `tests/sync.js` for anything that touches this.
 
 ## Shared with Milestone
 - The Supabase project and the `docs` table. Milestone writes exercise sessions (`col` `exercise`, `source`
@@ -96,5 +118,5 @@ Before committing, go through the change and say in the reply that it was done:
   `405378d` (v45, before the tests, tips and tidy-up), `2eecb9b` (v46 with the full checks, before the code was
   unpacked), `c2e93a7` (v47, before Food Insights and voice got their own files), `3176c84` (v48, before food.js was split),
   `cda9229` (v49, before the day and week calendar), `7701650` (v50, before the calendar's Today button), `fdd4345` (v51 with fixed tests, before the battery checks), `b8b6e11` (v52, before the calorie fixes),
-  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector), `84e6b9b` (v58, before macros in the meal headers), `c722bfe` (v59, before the week-aware calories item and the flat tab bar), `455bc00` (v60, before the tab bar went back to floating, lower), `771827c` (v61, before unconfirmed days stopped counting as rest days), `fc8dc8d` (v62, before "Did you do it?" from 7pm on the day), `a37c898` (v63, before routine calories by the formula), `faadf46` (v64, before the meal picker, Add again and Move…), `f5a15dc` (v65, before automatic foods were matched by meal), `5e8a724` (v66, before the weigh-in day bar), `9ce1422` (v67, before updates were checked with the server), `7dd9a6b` (v68, before "Did you do it?" moved to midday), `c359b06` (v69, before the summary table tidy-up).
+  `f8438aa` (v53, before a past planned session needed logging to count), `a5f4469` (v56, before the storage line), `1c96db7` (v57, before milestones, the overload question and the plateau detector), `84e6b9b` (v58, before macros in the meal headers), `c722bfe` (v59, before the week-aware calories item and the flat tab bar), `455bc00` (v60, before the tab bar went back to floating, lower), `771827c` (v61, before unconfirmed days stopped counting as rest days), `fc8dc8d` (v62, before "Did you do it?" from 7pm on the day), `a37c898` (v63, before routine calories by the formula), `faadf46` (v64, before the meal picker, Add again and Move…), `f5a15dc` (v65, before automatic foods were matched by meal), `5e8a724` (v66, before the weigh-in day bar), `9ce1422` (v67, before updates were checked with the server), `7dd9a6b` (v68, before "Did you do it?" moved to midday), `c359b06` (v69, before the summary table tidy-up), `a2e84e4` (v70, before one queue per account).
 - `README.md` has a table of every file and where to look by what's on screen; keep it up to date.

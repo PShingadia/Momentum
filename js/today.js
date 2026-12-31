@@ -844,7 +844,7 @@ function analyzeWeek() {
           : isBuildGoal(t)
             ? {
                 fix: 'Add 150 kcal a day from carbs (about 40g more rice at dinner): tap Apply under Progress › Verdict, then give it two weeks.',
-                why: 'With weight and waist both flat, the surplus has gone and muscle growth slows with it.'
+                why: 'With weight not going up, the surplus has gone and muscle growth slows with it.'
               }
             : {
                 fix: 'Trim 150 kcal a day and add 2,000 steps.',
@@ -852,7 +852,15 @@ function analyzeWeek() {
               };
     flags.push({
       sev: 0.6,
-      title: isBuildGoal(t) ? 'Plateau: weight flat for 3 weeks' : 'Plateau: weight loss stalled for 3 weeks',
+      // "flat" only if it is: this also catches weight going the wrong way
+      title:
+        Math.abs(a7.avg - b7.avg) > 0.2
+          ? isBuildGoal(t)
+            ? 'Weight going down, not up, over 3 weeks'
+            : 'Weight going up, not down, over 3 weeks'
+          : isBuildGoal(t)
+            ? 'Plateau: weight flat for 3 weeks'
+            : 'Plateau: weight loss stalled for 3 weeks',
       evidence: ev,
       fix: pf.fix,
       why: pf.why

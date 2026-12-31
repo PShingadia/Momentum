@@ -154,6 +154,7 @@ function setConvStatus(t) {
   if (b) {
     b.classList.toggle('on', CONV.on);
     b.textContent = CONV.on ? '■ End' : '🎙 Talk';
+    $('conv-reply').hidden = !CONV.on;
   }
 }
 function startConversation() {

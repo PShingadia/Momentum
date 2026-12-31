@@ -142,6 +142,8 @@
       var t = e.target.closest('.sheet');
       sh = null;
       if (!t || !t.closest('.overlay,.am-ov')) return;
+      // the coach's messages scroll inside its sheet, so only its header drags it closed
+      if (t.classList.contains('coach-sheet') && !e.target.closest('.sheet-head')) return;
       if (!e.target.closest('.sheet-head,.am-grab') && t.scrollTop > 0) return;
       if (e.target.closest('input,textarea,select,.swipe')) return;
       sh = t;

@@ -169,6 +169,8 @@ function showToast(msg, onUndo, label) {
       showToast('Undone.');
     };
   }
+  // never "Added" for a change the phone couldn't store and the cloud doesn't have yet
+  if (Date.now() - Store.groupAt < 1000 && Store.unsaved()) msg = Store.unsavedMsg();
   $('toast-msg').textContent = msg;
   $('toast-undo').style.display = onUndo ? '' : 'none';
   $('toast-undo').textContent = label || 'Undo';
